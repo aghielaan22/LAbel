@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/aghielaan22/LAbel/releases/latest"><img alt="Download the latest APK" src="https://img.shields.io/badge/Download-Android_APK-7C4DFF?style=flat-square"></a>
-  <a href="https://github.com/aghielaan22/LAbel/releases/tag/v1.0.0"><img alt="Release v1.0.0" src="https://img.shields.io/badge/Release-v1.0.0-A78BFA?style=flat-square"></a>
+  <a href="https://github.com/aghielaan22/LAbel/releases/tag/v1.1.0"><img alt="Release v1.1.0" src="https://img.shields.io/badge/Release-v1.1.0-A78BFA?style=flat-square"></a>
   <img alt="Android 8.0 and newer" src="https://img.shields.io/badge/Android-8.0%2B-34A853?style=flat-square">
   <a href="LICENSE"><img alt="GPL v3 license" src="https://img.shields.io/badge/License-GPL--3.0-3B82F6?style=flat-square"></a>
 </p>
@@ -41,17 +41,17 @@
 | **Build your library** | Save likes and playlists, import YouTube or YouTube Music playlist links, and rediscover music in **Forgotten favorites** or **Heavy rotation**. |
 | **Play from anywhere on your phone** | Use the notification, lock-screen controls, home-screen widget, or Quick Settings tile. Fully cached tracks can play again offline. |
 | **Choose a lighter experience** | Turn on **Battery Saver** to simplify visuals and pause next-track prefetching. |
-| **Listen together** | Host or join a synced listening session in Studio using a configured relay server. |
+| **Listen together** | Host or join a synced listening session and chat with text, emoji, and stickers using the [Studio relay](studio-relay/README.md). |
 
 ## Install
 
-1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. For v1.0.0, the file is `LAbel-1.0.0.apk`.
+1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. For v1.1.0, the file is `LAbel-1.1.0.apk`.
 2. Open the APK on your phone. If Android prompts you, allow the browser or file manager you used to install apps from that source.
 3. Open LAbel and search for a song.
 
 **Requirements.** Android 8.0 or newer. Search and uncached streaming need an internet connection. Romanization requires Android 10 or newer and covers Hangul, Greek, Cyrillic, and Japanese kana on lines without kanji. Hardware-accelerated glass refraction is available on supported Android 13 and newer devices.
 
-**Updating.** Install the new APK over an earlier build signed with the same key. If you’re switching from a differently signed build, export your library from **Settings → Backup → Export library** before uninstalling it. The export covers likes, playlists, and selected settings. Install the release APK, then choose **Restore from backup**.
+**Updating.** Go to **Settings → Updates → Check for updates**. Install the new APK over an earlier build signed with the same key. If you’re switching from a differently signed build, export your library from **Settings → Backup → Export library** before uninstalling it. The export covers likes, playlists, and selected settings. Install the release APK, then choose **Restore from backup**.
 
 ## Build from source
 
@@ -63,7 +63,7 @@ cd LAbel
 bash ./gradlew :app:fastCheck
 ```
 
-On Windows, run `.\gradlew.bat :app:fastCheck` from the project root. The task builds the debug APK and runs the local unit tests. To run the app, select a phone or emulator and click **Run**. To build a distributable APK, use **Build → Generate Signed Bundle / APK** with your signing key.
+On Windows, run `.\gradlew.bat :app:fastCheck` from the project root. The task builds the debug APK and runs the local unit tests. To run the app, select a phone or emulator and click **Run**. To build a distributable APK, use **Build → Generate Signed Bundle / APK** with your signing key. See the [publishing guide](docs/publishing.md) for the release and update checks.
 
 <details>
 <summary>Project layout</summary>
@@ -87,7 +87,7 @@ LAbel stores your library and listening history on your device. The app contacts
 | YouTube and its image servers | Catalog searches, stream requests, and cover art |
 | LRCLIB | Lyrics lookup using the track title and artist |
 | GitHub | Release checks, configurable in Settings |
-| Your Studio relay | Room membership and playback synchronization |
+| Your Studio relay | Room membership, playback synchronization, and up to 24 hours of Studio chat history |
 | ListenBrainz | Optional scrobbling when you connect an account |
 
 Crash reports are saved locally. Review a report before sharing it publicly.
