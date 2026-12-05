@@ -3,7 +3,6 @@ package com.aghielaan22.label
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -31,6 +30,7 @@ object AppSettings {
     private const val KEY_MUSIC_GLOW = "music_reactive_glow"
     private const val KEY_GLASS = "glass_enabled"
     private const val KEY_GLASS_TRANSPARENCY = "glass_transparency"
+    private const val KEY_CHAT_BANNERS = "chat_banners"
     private const val KEY_BATTERY_SAVER = "battery_saver"
 
     private var prefs: SharedPreferences? = null
@@ -65,8 +65,10 @@ object AppSettings {
     val glassEffectsEnabled: Boolean
         get() = glassEnabled && !batterySaver
 
-    /** 0 = heavily frosted, 1 = nearly clear. */
-    var glassTransparency by mutableFloatStateOf(0.5f)
+    internal var glassStyle by mutableStateOf(GlassPreset.Balanced.style)
+        private set
+
+    var chatBanners by mutableStateOf(true)
         private set
 
     fun init(context: Context) {
@@ -85,7 +87,20 @@ object AppSettings {
         autoplay = p.getBoolean(KEY_AUTOPLAY, true)
         musicReactiveGlow = p.getBoolean(KEY_MUSIC_GLOW, false)
         glassEnabled = p.getBoolean(KEY_GLASS, true)
-        glassTransparency = p.getFloat(KEY_GLASS_TRANSPARENCY, 0.5f)
+        val defaults = GlassPreset.Balanced.style
+        fun setting(key: String, fallback: Float) =
+            p.getFloat(key, fallback).takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: fallback
+        glassStyle = defaults.copy(
+            transparency = setting(KEY_GLASS_TRANSPARENCY, defaults.transparency),
+            blur = setting("glass_blur", defaults.blur),
+            refraction = setting("glass_refraction", defaults.refraction),
+            edgeIntensity = setting("glass_edge_intensity", defaults.edgeIntensity),
+            edgeWidth = setting("glass_edge_width", defaults.edgeWidth),
+            sheen = setting("glass_sheen", defaults.sheen),
+            dispersion = setting("glass_dispersion", defaults.dispersion),
+            enhanced = p.getBoolean("glass_enhanced", defaults.enhanced)
+        )
+        chatBanners = p.getBoolean(KEY_CHAT_BANNERS, true)
         batterySaver = p.getBoolean(KEY_BATTERY_SAVER, false)
     }
 
@@ -135,8 +150,27 @@ object AppSettings {
         prefs?.edit()?.putBoolean(KEY_BATTERY_SAVER, enabled)?.apply()
     }
 
-    fun updateGlassTransparency(value: Float) {
-        glassTransparency = value.coerceIn(0f, 1f)
-        prefs?.edit()?.putFloat(KEY_GLASS_TRANSPARENCY, glassTransparency)?.apply()
+    internal fun updateGlassStyle(style: GlassStyle) {
+        glassStyle = style
+    }
+
+    internal fun saveGlassStyle() {
+        val style = glassStyle
+        prefs?.edit()
+            ?.putFloat(KEY_GLASS_TRANSPARENCY, style.transparency)
+            ?.putFloat("glass_blur", style.blur)
+            ?.putFloat("glass_refraction", style.refraction)
+            ?.putFloat("glass_edge_intensity", style.edgeIntensity)
+            ?.putFloat("glass_edge_width", style.edgeWidth)
+            ?.putFloat("glass_sheen", style.sheen)
+            ?.putFloat("glass_dispersion", style.dispersion)
+            ?.putBoolean("glass_enhanced", style.enhanced)
+            ?.apply()
+    }
+
+    fun updateChatBanners(enabled: Boolean) {
+        chatBanners = enabled
+        prefs?.edit()?.putBoolean(KEY_CHAT_BANNERS, enabled)?.apply()
+        if (!enabled) StudioChat.dismissBanner()
     }
 }

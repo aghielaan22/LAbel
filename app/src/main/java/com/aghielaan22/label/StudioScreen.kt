@@ -3,6 +3,7 @@ package com.aghielaan22.label
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,22 +47,61 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 @Composable
-fun StudioScreen(modifier: Modifier = Modifier) {
-    var showServerSetup by remember { mutableStateOf(false) }
+fun StudioScreen(onOpenPrivateSpace: () -> Unit, modifier: Modifier = Modifier) {
+    var showServerSetup by rememberSaveable { mutableStateOf(false) }
 
+    StudioPage(title = "Studio", modifier = modifier) {
+        when {
+            StudioController.active && StudioController.isPrivateSession -> {
+                Text("A private listening session is active.", Modifier.padding(top = 12.dp))
+                OutlinedButton(onClick = onOpenPrivateSpace) { Text("Open Private Space") }
+            }
+            StudioController.active -> ActiveStudio()
+            !StudioController.isConfigured || showServerSetup -> ServerSetup(
+                onDone = { showServerSetup = false },
+                onCancel = if (StudioController.isConfigured) ({ showServerSetup = false }) else null
+            )
+            else -> StudioHome(onServerSettings = { showServerSetup = true })
+        }
+    }
+}
+
+@Composable
+internal fun PrivateSpaceScreen(modifier: Modifier = Modifier) {
+    var showServerSetup by rememberSaveable { mutableStateOf(false) }
+
+    StudioPage(title = "Private Space", modifier = modifier) {
+        when {
+            StudioController.active && StudioController.isPrivateSession -> {
+                ActiveStudio()
+                ActiveSpaceMedia()
+            }
+            !StudioController.isConfigured || showServerSetup -> ServerSetup(
+                requirePrivateSpaces = true,
+                onDone = { showServerSetup = false },
+                onCancel = if (StudioController.isConfigured) ({ showServerSetup = false }) else null
+            )
+            else -> {
+                TextButton(onClick = { showServerSetup = true }) { Text("Relay settings") }
+                PrivateSpacePanel()
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioPage(
+    title: String,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
-        Text("Studio", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            text = "Listen together, perfectly in sync.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
+        Text(title, style = MaterialTheme.typography.headlineMedium)
         StudioController.notice?.let { message ->
             Text(
                 text = message,
@@ -73,15 +114,7 @@ fun StudioScreen(modifier: Modifier = Modifier) {
                     .padding(12.dp)
             )
         }
-
-        when {
-            StudioController.active -> ActiveStudio()
-            !StudioController.isConfigured || showServerSetup -> ServerSetup(
-                onDone = { showServerSetup = false }
-            )
-            else -> StudioHome(onServerSettings = { showServerSetup = true })
-        }
-
+        content()
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -168,7 +201,11 @@ private fun StudioHome(onServerSettings: () -> Unit) {
 }
 
 @Composable
-private fun ServerSetup(onDone: () -> Unit) {
+private fun ServerSetup(
+    onDone: () -> Unit,
+    onCancel: (() -> Unit)?,
+    requirePrivateSpaces: Boolean = false
+) {
     val scope = rememberCoroutineScope()
     var urlInput by remember { mutableStateOf(StudioController.serverUrl) }
     var keyInput by remember { mutableStateOf(StudioController.serverKey) }
@@ -216,18 +253,28 @@ private fun ServerSetup(onDone: () -> Unit) {
             }
             Button(
                 onClick = {
+                    val url = urlInput
+                    val key = keyInput
                     scope.launch {
                         busy = true
-                        StudioController.updateServer(urlInput, keyInput)
-                        val error = StudioController.testServer()
+                        val error = StudioController.testServer(url, key, requirePrivateSpaces)
                         message = error ?: "Connected. Your server works."
                         busy = false
-                        if (error == null) onDone()
+                        if (error == null) {
+                            StudioController.updateServer(url, key)
+                            if (requirePrivateSpaces) {
+                                StudioController.showNotice("Connected. The relay supports Private Space.")
+                            }
+                            onDone()
+                        }
                     }
                 },
                 enabled = !busy && urlInput.isNotBlank(),
                 modifier = Modifier.padding(top = 8.dp)
             ) { Text(if (busy) "Testing..." else "Save and test") }
+            onCancel?.let { cancel ->
+                TextButton(enabled = !busy, onClick = cancel) { Text("Cancel") }
+            }
         }
     }
 }
@@ -274,8 +321,13 @@ private fun ActiveStudio() {
         }
     }
 
-    // The code
-    Column(
+    if (StudioController.isPrivateSession) {
+        Text(
+            "Private Studio · Your partner joins from the space",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 12.dp)
+        )
+    } else Column(
         modifier = Modifier
             .padding(top = 12.dp)
             .fillMaxWidth()
@@ -329,6 +381,8 @@ private fun ActiveStudio() {
             )
         }
     }
+
+    StudioChatPanel(code)
 
     // Who's here
     SettingsGroup("In the studio (${StudioController.members.size})") {

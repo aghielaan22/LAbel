@@ -1,5 +1,6 @@
 package com.aghielaan22.label
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
@@ -57,10 +61,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material.icons.filled.Groups
 
-enum class Tab(val label: String, val icon: ImageVector) {
+enum class Tab(val label: String, val icon: ImageVector, val dockLabel: String = label) {
     Home("Home", Icons.Default.Home),
     Search("Search", Icons.Default.Search),
     Studio("Studio", Icons.Default.Groups),
+    PrivateSpace("Private Space", Icons.Default.Lock, dockLabel = "Space"),
     Library("Library", Icons.Default.Favorite)
 }
 
@@ -96,6 +101,11 @@ fun LAbelApp(
         }
     }
     val glass = rememberGlassState()
+    val sampleScrollingPanels by remember {
+        derivedStateOf { AppSettings.glassEffectsEnabled && AppSettings.glassStyle.enhanced }
+    }
+    val glassOnScrollingPanels = sampleScrollingPanels &&
+        Build.VERSION.SDK_INT >= 33 && LocalView.current.isHardwareAccelerated
     var dockHeightPx by remember { mutableIntStateOf(0) }
     val dockHeight = with(LocalDensity.current) { dockHeightPx.toDp() }
     val tabsAlpha by animateFloatAsState(
@@ -134,9 +144,9 @@ fun LAbelApp(
                 AuroraBackground()
             }
 
-            // Keep backdrop sampling on the dock and player, off scrolling screens.
+            // Extra backdrop sampling on scrolling screens is opt-in.
             CompositionLocalProvider(
-                LocalGlassState provides null,
+                LocalGlassState provides if (glassOnScrollingPanels) glass else null,
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground
             ) {
                 Column(
@@ -167,7 +177,10 @@ fun LAbelApp(
                                 when (selectedTab) {
                                     Tab.Home -> HomeScreen()
                                     Tab.Search -> SearchScreen(search)
-                                    Tab.Studio -> StudioScreen()
+                                    Tab.Studio -> StudioScreen(onOpenPrivateSpace = {
+                                        selectedTab = Tab.PrivateSpace
+                                    })
+                                    Tab.PrivateSpace -> PrivateSpaceScreen()
                                     Tab.Library -> LibraryScreen()
                                 }
                             }
@@ -247,6 +260,22 @@ fun LAbelApp(
                 exit = slideOutVertically(tween(320)) { it } + fadeOut(tween(220))
             ) {
                 NowPlayingScreen(visible = playerVisible, onClose = { showPlayer = false })
+            }
+            val gallery = SpaceGallery.page
+            gallery?.let { SpaceGalleryView(it) }
+
+            val chatTab = if (StudioController.isPrivateSession) Tab.PrivateSpace else Tab.Studio
+            StudioChatBannerHost(
+                chatVisible = selectedTab == chatTab && Navigator.current == null &&
+                    !playerVisible && gallery == null && StudioChat.panelVisible,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                SpaceGallery.close()
+                showPlayer = false
+                Navigator.clear()
+                selectedTab = chatTab
+                StudioChat.requestChatFocus()
             }
             SnackbarHost(
                 snackbar,

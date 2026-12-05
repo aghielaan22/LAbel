@@ -79,43 +79,43 @@ fun Modifier.glassPanel(shape: Shape, blur: Dp? = null): Modifier = composed {
     }
 
     val state = LocalGlassState.current
-    val t = AppSettings.glassTransparency
-
-    // More transparency means a lighter tint and less blur
-    val fill = if (dark) {
-        lerp(Color.Black.copy(alpha = 0.60f), Color.White.copy(alpha = 0.05f), t)
+    val style = AppSettings.glassStyle
+    val hardware = androidx.compose.ui.platform.LocalView.current.isHardwareAccelerated
+    val tint = if (dark) lerp(scheme.surface, scheme.surfaceContainerHigh, 0.55f)
+        else lerp(scheme.surface, scheme.primaryContainer, 0.16f)
+    val fill = tint.copy(alpha = if (dark) {
+        0.78f - style.transparency * 0.55f
     } else {
-        lerp(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.12f), t)
-    }
-    val radius = blur ?: lerpDp(36.dp, 18.dp, t)
-
+        0.90f - style.transparency * 0.62f
+    })
+    val radius = lerpDp(0.dp, blur ?: 48.dp, style.blur)
     val sheen = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.30f), Color.Transparent)
+        listOf(Color.White.copy(alpha = style.sheen * if (dark) 0.27f else 0.55f), Color.Transparent)
     )
     val rim = Brush.linearGradient(
         listOf(
-            Color.White.copy(alpha = if (dark) 0.55f else 0.95f),
-            Color.White.copy(alpha = 0.06f),
-            Color.White.copy(alpha = if (dark) 0.28f else 0.55f)
+            Color.White.copy(alpha = style.edgeIntensity * if (dark) 0.92f else 1f),
+            scheme.primary.copy(alpha = style.edgeIntensity * 0.12f),
+            Color.White.copy(alpha = style.edgeIntensity * if (dark) 0.42f else 0.66f)
         )
     )
 
     var result: Modifier = this.clip(shape)
-    result = if (state != null && Build.VERSION.SDK_INT >= 33 &&
-        androidx.compose.ui.platform.LocalView.current.isHardwareAccelerated) {
-        result.refractedBackdrop(state, radius, t).background(fill, shape)
-    } else if (state != null && Build.VERSION.SDK_INT < 33) {
-        result.hazeEffect(state = state.haze) {
+    result = when {
+        state != null && hardware && Build.VERSION.SDK_INT >= 33 ->
+            result.refractedBackdrop(state, radius, style, shape).background(fill, shape)
+        state != null && hardware && radius > 0.dp -> result.hazeEffect(state = state.haze) {
             blurRadius = radius
             tints = listOf(HazeTint(fill))
-            noiseFactor = 0.03f
+            noiseFactor = 0.02f
         }
-    } else {
-        result.background(fill, shape)
+        else -> result.background(fill, shape)
+    }
+    if (style.sheen > 0f) result = result.background(sheen, shape)
+    if (style.edgeIntensity > 0f && style.edgeWidth > 0f) {
+        result = result.border(lerpDp(0.dp, 2.6.dp, style.edgeWidth), rim, shape)
     }
     result
-        .background(sheen, shape)
-        .border(1.dp, rim, shape)
 }
 
 /** Song-colored gradients cached until the palette or screen size changes. */

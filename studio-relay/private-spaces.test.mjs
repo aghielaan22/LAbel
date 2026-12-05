@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import worker, {PrivateSpaces, StudioRoom} from "./relay.mjs";
+import {accountId} from "./private-spaces.mjs";
+
+const root = "https://studio.example";
+const owner = "a".repeat(64);
+const partner = "b".repeat(64);
+const other = "c".repeat(64);
+
+function request(path, key, input, headers = {}) {
+  return new Request(root + path, {
+    method: input === undefined ? "GET" : "POST",
+    headers: {...(key ? {Authorization: "Bearer " + key} : {}), ...headers},
+    body: input === undefined ? undefined : JSON.stringify(input)
+  });
+}
+
+function state() {
+  const entries = new Map();
+  const sockets = [];
+  let pending = Promise.resolve();
+  const serial = action => {
+    const next = pending.then(action);
+    pending = next.catch(() => {});
+    return next;
+  };
+  const storage = {
+    async get(key) { return structuredClone(entries.get(key)); },
+    async put(key, value) { entries.set(key, structuredClone(value)); },
+    async delete(key) { entries.delete(key); },
+    async deleteAlarm() {},
+    async deleteAll() { entries.clear(); },
+    transaction: action => serial(() => action(storage))
+  };
+  return {
+    storage,
+    sockets,
+    blockConcurrencyWhile: serial,
+    getWebSockets: () => sockets,
+    acceptWebSocket(socket) { sockets.push(socket); },
+    ready: () => pending
+  };
+}
+
+function environment() {
+  const rooms = new Map();
+  const env = {
+    ROOMS: {
+      idFromName: code => code,
+      get(code) {
+        if (!rooms.has(code)) {
+          const ctx = state();
+          const room = new StudioRoom(ctx);
+          rooms.set(code, {room, ctx, fetch: async request => {
+            await ctx.ready();
+            return room.fetch(request);
+          }});
+        }
+        return rooms.get(code);
+      }
+    }
+  };
+  const spaces = new PrivateSpaces(state(), env);
+  env.SPACES = {idFromName: id => id, get: () => spaces};
+  return env;
+}
+
+const call = (env, ...args) => worker.fetch(request(...args), env);
+
+async function createPair(env) {
+  const response = await call(env, "/space/create", owner, {name: "Our space"});
+  assert.equal(response.status, 200);
+  const {space} = await (await call(env, "/space/invite", owner, {})).json();
+  const joined = await call(env, "/space/join", partner, {code: space.invite});
+  assert.equal(joined.status, 200);
+  return space.invite;
+}
+
+test("only the two paired keys can see the space and an invite is used once", async () => {
+  const env = environment();
+  const invite = await createPair(env);
+  assert.equal((await call(env, "/space/join", other, {code: invite})).status, 404);
+  assert.equal((await call(env, "/space/create", partner, {name: "Another"})).status, 409);
+  assert.equal((await call(env, "/space/invite", partner, {})).status, 403);
+  assert.equal((await call(env, "/space/invite", owner, {})).status, 409);
+  assert.deepEqual(await (await call(env, "/space", other)).json(), {space: null});
+  assert.deepEqual(await (await call(env, "/space", partner)).json(), {
+    space: {name: "Our space", isOwner: false, hasPartner: true, invite: null}
+  });
+  assert.equal((await call(env, "/space", null, undefined, {
+    "X-Label-Account": await accountId(request("/space", owner))
+  })).status, 401);
+});
+
+test("a replaced or expired invitation cannot be redeemed", async t => {
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, "now", () => now);
+  const env = environment();
+  await call(env, "/space/create", owner, {name: "Our space"});
+  const old = (await (await call(env, "/space/invite", owner, {})).json()).space.invite;
+  const next = (await (await call(env, "/space/invite", owner, {})).json()).space.invite;
+  assert.equal((await call(env, "/space/join", other, {code: old})).status, 404);
+  now += 86_400_000;
+  assert.equal((await call(env, "/space/join", partner, {code: next})).status, 404);
+  const fresh = (await (await call(env, "/space/invite", owner, {})).json()).space.invite;
+  const claims = await Promise.all([partner, other].map(key =>
+    call(env, "/space/join", key, {code: fresh})
+  ));
+  assert.deepEqual(claims.map(response => response.status).sort(), [200, 404]);
+});
+
+test("both partners resolve to one session, while outsiders and spoofed headers are rejected", async t => {
+  const env = environment();
+  await createPair(env);
+  const sessions = await Promise.all([partner, owner].map(async key =>
+    (await call(env, "/space/listen", key, {})).json()
+  ));
+  const code = sessions[0].code;
+  assert.equal(sessions[1].code, code);
+  assert.equal(sessions.filter(session => session.isHost).length, 1);
+  assert.equal((await call(env, "/space/listen", other, {})).status, 409);
+  const upgrade = {Upgrade: "websocket"};
+  for (const key of [undefined, other]) {
+    const denied = await call(env, "/ws/" + code, key, undefined, {
+      ...upgrade, "X-Label-Account": await accountId(request("/space", owner))
+    });
+    assert.equal(denied.status, 403);
+  }
+
+  class Socket {
+    readyState = 1;
+    sent = [];
+    serializeAttachment(value) { this.attachment = value; }
+    deserializeAttachment() { return this.attachment; }
+    send(value) { this.sent.push(JSON.parse(value)); }
+    close() { this.readyState = 3; }
+  }
+  const nativeResponse = globalThis.Response;
+  t.mock.method(globalThis, "Response", function (body, options) {
+    if (options?.status === 101) return {status: 101, webSocket: options.webSocket};
+    return new nativeResponse(body, options);
+  });
+  Response.json = nativeResponse.json;
+  globalThis.WebSocketPair = class {};
+  t.mock.method(globalThis, "WebSocketPair", function () {
+    return [new Socket(), new Socket()];
+  });
+
+  assert.equal((await call(env, "/ws/" + code, partner, undefined, upgrade)).status, 101);
+  assert.equal((await call(env, "/ws/" + code, owner, undefined, upgrade)).status, 101);
+  const {ctx, room} = env.ROOMS.get(code);
+  assert.equal(ctx.sockets.length, 2);
+  assert.equal(ctx.sockets.filter(socket => socket.attachment.host).length, 1);
+  assert.equal(ctx.sockets[0].attachment.host, sessions[0].isHost);
+  const host = ctx.sockets.find(socket => socket.attachment.host);
+  await room.webSocketMessage(host, JSON.stringify({t: "end"}));
+  assert.equal(ctx.sockets.every(socket => socket.readyState === 3), true);
+  const newSession = await (await call(env, "/space/listen", owner, {})).json();
+  assert.equal(newSession.isHost, true);
+  assert.equal(typeof newSession.code, "string");
+  // The old room is gone unless the random code was reused by the same space.
+  assert.equal((await (await call(env, "/space", owner)).json()).space.name, "Our space");
+});
+
+const jpeg = new Uint8Array([255, 216, 255, 224, 10, 255, 217]);
+const m4a = Uint8Array.from([0, 0, 0, 24, 102, 116, 121, 112, 77, 52, 65, 32]);
+
+function upload(env, key, kind, data, title = "") {
+  const path = root + "/space/media/" + kind + "?title=" + encodeURIComponent(title);
+  return worker.fetch(new Request(path, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + key,
+      "Content-Type": kind === "photo" ? "image/jpeg" : "audio/mp4"
+    },
+    body: data
+  }), env);
+}
+
+test("space members can share media privately and remove it for both people", async () => {
+  const env = environment();
+  await createPair(env);
+  const photo = await upload(env, owner, "photo", jpeg);
+  assert.equal(photo.status, 201);
+  const photos = await photo.json();
+  assert.equal(photos.cover, photos.photos[0].id);
+
+  const voice = await upload(env, partner, "voice", m4a, "Our take");
+  assert.equal(voice.status, 201);
+  const {voices} = await voice.json();
+  const path = "/space/media/file/" + voices[0].id;
+  assert.equal(voices[0].title, "Our take");
+  assert.equal((await call(env, "/space/media", other)).status, 403);
+  assert.equal((await call(env, path, other)).status, 403);
+
+  await call(env, "/space/create", other, {name: "Other space"});
+  assert.equal((await call(env, path, other)).status, 404);
+  const download = await call(env, path, owner);
+  assert.equal(download.headers.get("Content-Type"), "audio/mp4");
+  assert.equal(download.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(new Uint8Array(await download.arrayBuffer()), m4a);
+
+  const deleteRequest = new Request(root + path, {
+    method: "DELETE",
+    headers: {Authorization: "Bearer " + owner}
+  });
+  assert.equal((await worker.fetch(deleteRequest, env)).status, 200);
+  assert.equal((await call(env, path, partner)).status, 404);
+});
+
+test("upload sizes, formats and shared quotas are enforced", async () => {
+  const env = environment();
+  await createPair(env);
+  assert.equal((await upload(env, owner, "photo", new Uint8Array(1024 * 1024 + 1))).status, 413);
+  assert.equal((await upload(env, owner, "photo", m4a)).status, 415);
+
+  const uploads = await Promise.all(Array.from({length: 6}, (_, i) =>
+    upload(env, i % 2 ? owner : partner, "photo", jpeg)
+  ));
+  assert.equal(uploads.filter(response => response.status === 201).length, 5);
+  assert.equal(uploads.filter(response => response.status === 409).length, 1);
+  for (let i = 0; i < 3; i++) assert.equal((await upload(env, partner, "voice", m4a)).status, 201);
+  assert.equal((await upload(env, owner, "voice", m4a)).status, 409);
+});
+
+test("photo order and cover are shared and stale orders are rejected", async () => {
+  const env = environment();
+  await createPair(env);
+  await upload(env, owner, "photo", jpeg);
+  const {photos} = await (await upload(env, partner, "photo", jpeg)).json();
+  const ids = photos.map(photo => photo.id).reverse();
+  const arrange = values => worker.fetch(new Request(root + "/space/media/photo-order", {
+    method: "PUT",
+    headers: {Authorization: "Bearer " + partner},
+    body: JSON.stringify(values)
+  }), env);
+  assert.equal((await arrange({ids: ids.slice(1)})).status, 409);
+  assert.equal((await arrange({ids, cover: ids[0]})).status, 200);
+  const media = await (await call(env, "/space/media", owner)).json();
+  assert.deepEqual(media.photos.map(photo => photo.id), ids);
+  assert.equal(media.cover, ids[0]);
+});

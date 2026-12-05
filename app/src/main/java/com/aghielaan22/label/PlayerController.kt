@@ -664,6 +664,53 @@ object PlayerController {
         controller?.shuffleModeEnabled = false
     }
 
+    /** Updates the surroundings of a guest's current item without reloading its stream. */
+    internal fun remoteUpdateQueue(songs: List<Song>, index: Int): Boolean {
+        val c = controller ?: return false
+        if (!c.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS) || c.playerError != null ||
+            (c.playbackState != Player.STATE_READY && c.playbackState != Player.STATE_BUFFERING)
+        ) return false
+
+        val previous = queueSongs
+        val currentIndex = c.currentMediaItemIndex
+        val currentSong = c.currentMediaItem?.toQueueSong() ?: return false
+        if (c.mediaItemCount != previous.size || previous.getOrNull(currentIndex) != currentSong ||
+            songs.getOrNull(index) != currentSong
+        ) return false
+
+        // The relay sends songs, not stable queue-entry IDs. A duplicate can be a different play.
+        if (previous.count { it.id == currentSong.id } != 1 ||
+            songs.count { it.id == currentSong.id } != 1
+        ) return false
+
+        // Edit the suffix first so the prefix edit can move the live item to its new index.
+        replaceStudioQueueRange(c, currentIndex + 1, previous.drop(currentIndex + 1), songs.drop(index + 1))
+        replaceStudioQueueRange(c, 0, previous.take(currentIndex), songs.take(index))
+        return true
+    }
+
+    private fun replaceStudioQueueRange(
+        player: Player,
+        start: Int,
+        previous: List<Song>,
+        updated: List<Song>
+    ) {
+        var first = 0
+        var oldEnd = previous.size
+        var newEnd = updated.size
+        while (first < minOf(oldEnd, newEnd) && previous[first] == updated[first]) first++
+        while (oldEnd > first && newEnd > first && previous[oldEnd - 1] == updated[newEnd - 1]) {
+            oldEnd--
+            newEnd--
+        }
+        if (first == oldEnd && first == newEnd) return
+        player.replaceMediaItems(
+            start + first,
+            start + oldEnd,
+            updated.subList(first, newEnd).map { it.toMediaItem() }
+        )
+    }
+
     /** Studio only: loads the host's queue on a guest's player, bypassing the lock. */
     fun remotePlayQueue(songs: List<Song>, index: Int, positionMs: Long, playWhenReady: Boolean) {
         val c = controller ?: return

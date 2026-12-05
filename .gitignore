@@ -13,3 +13,10 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Signing material and local relay secrets
+*.jks
+*.keystore
+/studio-relay/.dev.vars*
+/studio-relay/.env*
+/studio-relay/.wrangler/

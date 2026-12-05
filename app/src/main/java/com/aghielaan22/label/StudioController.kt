@@ -52,6 +52,9 @@ object StudioController {
 
     private var socket: WebSocket? = null
     private var hostToken: String? = null
+    private data class PrivateAccess(val relayUrl: String, val relayKey: String, val recoveryKey: String)
+    private var privateAccess by mutableStateOf<PrivateAccess?>(null)
+    internal val isPrivateSession: Boolean get() = privateAccess != null
     private var intentionalClose = false
     private var retry = 0
     private var loopJob: Job? = null
@@ -139,17 +142,24 @@ object StudioController {
     }
 
     /** Checks the server address and key. Returns an error message, or null if it works. */
-    suspend fun testServer(): String? = withContext(Dispatchers.IO) {
-        val base = baseUrl()
+    suspend fun testServer(url: String, key: String, requirePrivateSpaces: Boolean): String? = withContext(Dispatchers.IO) {
+        val base = baseUrl(url)
             ?: return@withContext "Enter your server address. It starts with https://"
         try {
             val builder = Request.Builder().url("$base/health")
-            if (serverKey.isNotBlank()) builder.header("X-Studio-Key", serverKey)
+            if (key.isNotBlank()) builder.header("X-Studio-Key", key.trim())
             client.newCall(builder.build()).execute().use { response ->
                 when {
                     response.code == 401 -> "The server key doesn't match."
-                    response.isSuccessful -> null
-                    else -> "The server answered with code ${response.code}."
+                    !response.isSuccessful -> "The server answered with code ${response.code}."
+                    !requirePrivateSpaces -> null
+                    else -> {
+                        val health = runCatching {
+                            JSONObject(response.body?.string().orEmpty())
+                        }.getOrNull()
+                        if (health?.optBoolean("privateSpaces") == true) null
+                        else "This relay is online. Deploy the Private Space update to this Worker."
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -282,6 +292,11 @@ object StudioController {
         showNotice("Suggested \"${song.title}\" to the host")
     }
 
+    internal fun sendChat(kind: String, value: String): String? {
+        if (status != StudioStatus.Connected) return null
+        return StudioChat.send(kind, value) { socket?.send(it) == true }
+    }
+
     fun showNotice(text: String) {
         notice = text
         noticeJob?.cancel()
@@ -293,19 +308,34 @@ object StudioController {
 
     // ---- Connection ----
 
-    private fun baseUrl(): String? {
-        val raw = serverUrl.trim().trimEnd('/')
+    internal fun baseUrl(url: String = serverUrl): String? {
+        val raw = url.trim().trimEnd('/')
         if (raw.isEmpty()) return null
         val full = if (raw.startsWith("http")) raw else "https://$raw"
         return if (full.startsWith("https://")) full else null
     }
 
-    private fun startSession(newCode: String, token: String?) {
+    internal fun openPrivateStudio(
+        code: String,
+        host: Boolean,
+        client: PrivateSpaceClient,
+        recoveryKey: String
+    ) {
+        startSession(code, null, PrivateAccess(client.relayUrl, client.relayKey, recoveryKey), host)
+    }
+
+    private fun startSession(
+        newCode: String,
+        token: String?,
+        access: PrivateAccess? = null,
+        host: Boolean = token != null
+    ) {
         finish(null)
         TrackLoops.stop()
         code = newCode
         hostToken = token
-        isHost = token != null
+        privateAccess = access
+        isHost = host
         members = emptyList()
         hostAway = false
         notice = null
@@ -319,7 +349,8 @@ object StudioController {
 
     private fun connect() {
         val studioCode = code ?: return
-        val base = baseUrl() ?: run {
+        val access = privateAccess
+        val base = (access?.relayUrl ?: baseUrl()) ?: run {
             finish("Set up your studio server first.")
             return
         }
@@ -330,7 +361,9 @@ object StudioController {
         hostToken?.let { url += "&token=" + Uri.encode(it) }
 
         val builder = Request.Builder().url(url)
-        if (serverKey.isNotBlank()) builder.header("X-Studio-Key", serverKey)
+        val key = access?.relayKey ?: serverKey
+        if (key.isNotBlank()) builder.header("X-Studio-Key", key)
+        access?.let { builder.header("Authorization", "Bearer ${it.recoveryKey}") }
 
         socket = client.newWebSocket(builder.build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -363,11 +396,12 @@ object StudioController {
             finish("No studio with that code. It may have ended.")
             return
         }
-        if (httpCode == 401) {
-            finish("The server key doesn't match.")
+        if (httpCode == 401 || httpCode == 403) {
+            finish(if (httpCode == 403) "This account can't join that Studio." else "The server key doesn't match.")
             return
         }
         socket = null
+        StudioChat.clear()
         status = StudioStatus.Reconnecting
         loopJob?.cancel()
         resyncJob?.cancel()
@@ -390,7 +424,9 @@ object StudioController {
         loopJob = scope.launch {
             var tick = 0
             while (true) {
+                val chatExpired = StudioChat.tick()
                 if (tick % 8 == 0) {
+                    if (chatExpired) socket?.send("""{"t":"chat_sync"}""")
                     socket?.send("""{"t":"ping","c":${System.currentTimeMillis()}}""")
                 }
                 if (isHost && tick > 0 && tick % 3 == 0) sendState(forceFull = false)
@@ -409,8 +445,10 @@ object StudioController {
         resyncJob?.cancel()
         socket?.close(1000, "bye")
         socket = null
+        StudioChat.clear()
         code = null
         hostToken = null
+        privateAccess = null
         isHost = false
         members = emptyList()
         myMemberId = null
@@ -447,6 +485,7 @@ object StudioController {
                     if (isHost) sendState(forceFull = true)
                 }
                 "members" -> members = parseMembers(msg.optJSONArray("list"))
+                "chat_state", "chat_message", "chat_error" -> StudioChat.receive(msg)
                 "pong" -> handlePong(msg)
                 "host_away" -> {
                     hostAway = true
@@ -563,6 +602,10 @@ object StudioController {
             return
         }
         if (songs != null && songs.map { it.id } != PlayerController.queueSongs.map { it.id }) {
+            if (PlayerController.remoteUpdateQueue(songs, state.index)) {
+                follow(state, force = force)
+                return
+            }
             guestPlaybackFailed = false
             guestFollowsHost = false
             PlayerController.remotePlayQueue(songs, state.index, targetPosition(state), state.playing)

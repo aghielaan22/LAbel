@@ -147,15 +147,18 @@ fun NowPlayingContent(
                         )
                     }
 
-                    PlayerPane.Lyrics -> Box(
+                    PlayerPane.Lyrics -> Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .glassPanel(RoundedCornerShape(28.dp))
                             .padding(16.dp)
                     ) {
                         song?.let { track ->
-                            LiveLyrics(track, Modifier.fillMaxSize()) { lines ->
+                            LiveLyrics(track, Modifier.weight(1f).fillMaxWidth()) { lines ->
                                 lyricCard = track to lines
+                            }
+                            if (visible && pane == PlayerPane.Lyrics) {
+                                LyricsSpaceRecorder(track.title)
                             }
                         }
                     }

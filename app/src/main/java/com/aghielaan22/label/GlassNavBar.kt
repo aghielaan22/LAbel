@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -60,7 +61,8 @@ fun GlassNavBar(
 
             Row(
                 modifier = Modifier
-                    .weight(if (isSelected) 1.5f else 1f)                    .graphicsLayer {
+                    .weight(if (isSelected) 1.8f else 1f)
+                    .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                     }
@@ -78,7 +80,9 @@ fun GlassNavBar(
                     exit = fadeOut() + shrinkHorizontally()
                 ) {
                     Text(
-                        text = tab.label,
+                        text = tab.dockLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelLarge,
                         color = tint,
                         modifier = Modifier.padding(start = 8.dp)

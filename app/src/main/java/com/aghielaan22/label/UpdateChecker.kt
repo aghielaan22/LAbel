@@ -16,6 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,7 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 
 data class AppRelease(
@@ -41,9 +42,9 @@ data class AppRelease(
 
 object UpdateChecker {
 
-    // Set these to your own GitHub repository
     private const val OWNER = "aghielaan22"
     private const val REPO = "LAbel"
+    private const val RELEASES = "https://github.com/$OWNER/$REPO/releases"
 
     private const val PREFS_NAME = "label_updates"
     private const val KEY_AUTO = "auto_check"
@@ -81,10 +82,6 @@ object UpdateChecker {
 
     suspend fun check(context: Context, manual: Boolean) {
         if (checking) return
-        if (OWNER.startsWith("<")) {
-            status = "Set your GitHub username in UpdateChecker.kt first"
-            return
-        }
         val p = prefs
         val now = System.currentTimeMillis()
         if (!manual && p != null && now - p.getLong(KEY_LAST_CHECK, 0L) < CHECK_INTERVAL_MS) return
@@ -123,10 +120,9 @@ object UpdateChecker {
         dialogRelease = null
     }
 
-    fun openDownload(context: Context, release: AppRelease) {
-        val url = release.apkUrl ?: release.pageUrl
-        // Only ever open GitHub addresses
-        if (!url.startsWith("https://github.com/")) return
+    fun openRelease(context: Context, release: AppRelease) {
+        val url = release.pageUrl
+        if (!url.startsWith("$RELEASES/tag/")) return
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
@@ -136,42 +132,34 @@ object UpdateChecker {
 
     private fun fetchLatest(): AppRelease? {
         val request = Request.Builder()
-            .url("https://api.github.com/repos/$OWNER/$REPO/releases?per_page=5")
+            .url("https://api.github.com/repos/$OWNER/$REPO/releases/latest")
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "LAbel-update-check")
             .build()
 
         client.newCall(request).execute().use { response ->
+            if (response.code == 404) return null
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body?.string() ?: return null
-            val array = JSONArray(body)
-
-            for (i in 0 until array.length()) {
-                val o = array.getJSONObject(i)
-                if (o.optBoolean("draft", false)) continue
-                val tag = o.optString("tag_name")
-                if (tag.isEmpty()) continue
-
-                var apk: String? = null
-                val assets = o.optJSONArray("assets")
-                if (assets != null) {
-                    for (j in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(j)
-                        if (asset.optString("name").endsWith(".apk")) {
-                            apk = asset.optString("browser_download_url")
-                            break
-                        }
-                    }
-                }
-                return AppRelease(
-                    tag = tag,
-                    title = o.optString("name").ifEmpty { tag },
-                    notes = o.optString("body"),
-                    pageUrl = o.optString("html_url"),
-                    apkUrl = apk
-                )
-            }
-            return null
+            val release = JSONObject(response.body?.string() ?: return null)
+            val tag = release.optString("tag_name")
+            if (!Regex("v?[0-9]+\\.[0-9]+\\.[0-9]+").matches(tag)) return null
+            val assetName = "LAbel-${tag.removePrefix("v")}.apk"
+            val expectedUrl = "$RELEASES/download/$tag/$assetName"
+            val assets = release.optJSONArray("assets")
+            val apkUrl = (0 until (assets?.length() ?: 0))
+                .mapNotNull { assets?.optJSONObject(it) }
+                .firstOrNull {
+                    it.optString("name") == assetName &&
+                        it.optString("state") == "uploaded" &&
+                        it.optString("browser_download_url") == expectedUrl
+                }?.optString("browser_download_url")
+            return AppRelease(
+                tag = tag,
+                title = release.optString("name").ifEmpty { tag },
+                notes = release.optString("body"),
+                pageUrl = "$RELEASES/tag/$tag",
+                apkUrl = apkUrl
+            )
         }
     }
 
@@ -197,24 +185,73 @@ object UpdateChecker {
 @Composable
 fun UpdateDialog(release: AppRelease) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember(release.tag) { mutableStateOf(false) }
+    var message by remember(release.tag) { mutableStateOf<String?>(null) }
+    val apkUrl = release.apkUrl
     AlertDialog(
-        onDismissRequest = { UpdateChecker.dismissDialog(skipVersion = false) },
+        onDismissRequest = { if (!busy) UpdateChecker.dismissDialog(skipVersion = false) },
         title = { Text("Update available") },
         text = {
-            Text("${release.title} (${release.tag}) is ready to download.\n\n${release.notes.take(500)}")
+            Text(buildString {
+                append("${release.title} (${release.tag})")
+                if (release.notes.isNotBlank()) append("\n\n${release.notes.take(500)}")
+                message?.let { append("\n\n$it") }
+            })
         },
         confirmButton = {
-            TextButton(onClick = {
-                UpdateChecker.openDownload(context, release)
-                UpdateChecker.dismissDialog(skipVersion = false)
-            }) { Text("Download") }
+            TextButton(enabled = !busy, onClick = {
+                if (apkUrl == null) {
+                    try {
+                        UpdateChecker.openRelease(context, release)
+                    } catch (_: Exception) {
+                        message = "Couldn't open GitHub."
+                    }
+                } else {
+                    busy = true
+                    message = null
+                    scope.launch {
+                        try {
+                            if (AppUpdateInstaller.install(context, apkUrl, release.tag.removePrefix("v"))) {
+                                UpdateChecker.dismissDialog(skipVersion = false)
+                            } else {
+                                message = "Allow installs from LAbel in Android Settings, then return here and tap Install update."
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: AppUpdateException) {
+                            message = e.message
+                        } catch (_: Exception) {
+                            message = "Couldn't install the update. Try again or open the GitHub release."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            }) {
+                Text(when {
+                    busy -> "Downloading…"
+                    apkUrl == null -> "View release"
+                    else -> "Install update"
+                })
+            }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { UpdateChecker.dismissDialog(skipVersion = true) }) {
-                    Text("Skip this version")
+                if (message != null && apkUrl != null) {
+                    TextButton(enabled = !busy, onClick = {
+                        try {
+                            UpdateChecker.openRelease(context, release)
+                        } catch (_: Exception) {
+                            message = "Couldn't open GitHub."
+                        }
+                    }) { Text("GitHub") }
+                } else {
+                    TextButton(enabled = !busy, onClick = { UpdateChecker.dismissDialog(skipVersion = true) }) {
+                        Text("Skip this version")
+                    }
                 }
-                TextButton(onClick = { UpdateChecker.dismissDialog(skipVersion = false) }) {
+                TextButton(enabled = !busy, onClick = { UpdateChecker.dismissDialog(skipVersion = false) }) {
                     Text("Later")
                 }
             }
