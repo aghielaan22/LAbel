@@ -6,12 +6,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class HomeSection(val title: String, val songs: List<Song>)
+
+internal enum class HomeMood(val label: String, val searches: List<Pair<String, String>>) {
+    All("For you", emptyList()),
+    Relax("Relax", listOf("Wind down" to "soft chill acoustic songs", "Soft instrumentals" to "calm instrumental music")),
+    Energize("Energize", listOf("Get moving" to "high energy workout music", "Turn it up" to "upbeat dance hits")),
+    Focus("Focus", listOf("Deep focus" to "lofi focus instrumentals", "Piano for focus" to "minimal instrumental piano")),
+    FeelGood("Feel good", listOf("Good moods" to "uplifting feel good songs", "Sunny sounds" to "happy upbeat indie pop")),
+    Night("Late night", listOf("After hours" to "late night mellow r&b", "Night drive" to "night drive synthwave"))
+}
+
 
 object HomeRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -41,46 +52,66 @@ object HomeRepository {
     var isLoading by mutableStateOf(false)
         private set
 
-    private var loaded = false
+    internal var mood by mutableStateOf(HomeMood.All)
+        private set
 
-    fun requestLoad(force: Boolean = false) {
-        scope.launch { loadIfNeeded(force) }
+    private var loadJob: Job? = null
+    private var loadGeneration = 0
+    private val shelvesByMood = mutableMapOf<HomeMood, List<HomeSection>>()
+
+    internal fun selectMood(value: HomeMood) {
+        if (mood == value) return
+        mood = value
+        requestLoad()
     }
 
-    private suspend fun loadIfNeeded(force: Boolean) {
-        if (isLoading || (loaded && !force)) return
-        isLoading = true
+    fun requestLoad(force: Boolean = false) {
+        val selected = mood
+        val generation = ++loadGeneration
+        loadJob?.cancel()
+        val cached = shelvesByMood[selected]
         sections.clear()
+        if (!force && cached != null) {
+            sections.addAll(cached)
+            isLoading = false
+            return
+        }
+        loadJob = scope.launch { load(selected, generation) }
+    }
+
+    private suspend fun load(selected: HomeMood, generation: Int) {
+        isLoading = true
         try {
-            // Shelves that learn from you
-            addMadeForYou()
-            addTopArtistShelf()
-
-            // Shelves built from what you played and liked lately
-            val playedSeed = HistoryRepository.recentSongs.take(5).toList().randomOrNull()
-            val likedSeed = LibraryRepository.likedSongs.toList()
-                .filter { it.id != playedSeed?.id }
-                .randomOrNull()
-            playedSeed?.let { addSimilarShelf("Because you played ${it.title}", it) }
-            likedSeed?.let { addSimilarShelf("Because you liked ${it.title}", it) }
-
-            // "Trending now" every time, plus three random moods
-            val chosen = listOf(shelfPool.first()) + shelfPool.drop(1).shuffled().take(3)
-            for ((title, query) in chosen) {
+            if (selected == HomeMood.All) {
+                addMadeForYou()
+                addTopArtistShelf()
+                val played = HistoryRepository.recentSongs.take(5).randomOrNull()
+                val liked = LibraryRepository.likedSongs.filter { it.id != played?.id }.randomOrNull()
+                played?.let { addSimilarShelf("Because you played ${it.title}", it) }
+                liked?.let { addSimilarShelf("Because you liked ${it.title}", it) }
+            }
+            val choices = if (selected == HomeMood.All) {
+                listOf(shelfPool.first()) + shelfPool.drop(1).shuffled().take(3)
+            } else selected.searches
+            val seen = sections.flatMap { it.songs }.map { it.playbackKey }.toMutableSet()
+            for ((title, query) in choices) {
                 try {
-                    val songs = withContext(Dispatchers.IO) {
-                        MusicRepository.searchSongs(query)
-                    }.distinctBy { it.id }.take(15)
+                    val songs = withContext(Dispatchers.IO) { MusicRepository.searchSongs(query) }
+                        .asSequence()
+                        .filterNot { StatsRepository.isDisliked(it.id) }
+                        .filter { seen.add(it.playbackKey) }
+                        .take(15)
+                        .toList()
                     if (songs.isNotEmpty()) sections.add(HomeSection(title, songs))
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
-                    // Skip a shelf that fails; the others can still load
+                } catch (_: Exception) {
+                    // Each shelf can load independently.
                 }
             }
-            loaded = sections.isNotEmpty()
+            if (sections.isNotEmpty()) shelvesByMood[selected] = sections.toList()
         } finally {
-            isLoading = false
+            if (generation == loadGeneration) isLoading = false
         }
     }
 
@@ -100,7 +131,7 @@ object HomeRepository {
             }
         }
         val mix = pool
-            .distinctBy { it.id }
+            .distinctBy { it.playbackKey }
             .filterNot { StatsRepository.isDisliked(it.id) }
             .shuffled()
             .take(20)

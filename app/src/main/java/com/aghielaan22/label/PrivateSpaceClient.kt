@@ -26,6 +26,24 @@ internal data class SpaceMedia(
     val cover: String?
 )
 
+internal data class SpaceMixtapeTrack(
+    val id: String,
+    val videoId: String,
+    val song: Song,
+    val note: String
+)
+
+internal data class PairDj(val tracks: List<SpaceMixtapeTrack>, val yourTurn: Boolean)
+internal data class PairBlend(val mine: List<String>, val partner: List<String>)
+internal data class DuetTake(
+    val id: String,
+    val song: Song,
+    val name: String,
+    val cueMs: Long,
+    val replyTo: String?,
+    val mine: Boolean
+)
+
 internal data class PrivateSpace(
     val name: String,
     val isOwner: Boolean,
@@ -79,6 +97,103 @@ internal class PrivateSpaceClient(
 
     suspend fun listen(key: String): JSONObject = request(key, "/space/listen", JSONObject())
 
+    suspend fun mixtape(key: String): List<SpaceMixtapeTrack> =
+        request(key, "/space/mixtape").mixtape()
+
+    suspend fun saveMixtapeTrack(
+        key: String,
+        song: Song,
+        note: String
+    ): List<SpaceMixtapeTrack> {
+        val videoId = YouTubeArtworkKey.fromUrl(song.id)
+            ?: throw IOException("Choose a YouTube song from the player.")
+        val input = JSONObject()
+            .put("videoId", videoId)
+            .put("title", song.title.take(200))
+            .put("artist", song.artist.take(200))
+            .put("note", note)
+        return request(key, "/space/mixtape", input).mixtape()
+    }
+
+    suspend fun removeMixtapeTrack(key: String, id: String): List<SpaceMixtapeTrack> =
+        withContext(Dispatchers.IO) {
+            val url = (relayUrl + "/space/mixtape").toHttpUrl()
+                .newBuilder().addPathSegment(id).build()
+            JSONObject(exchange(key, url.toString(), "DELETE").decodeToString()).mixtape()
+        }
+
+    suspend fun pairDj(key: String, pick: Song? = null, clearAfter: String? = null): PairDj {
+        val input = when {
+            pick != null -> pick.pairTrack()
+            clearAfter != null -> JSONObject().put("reset", true).put("lastId", clearAfter)
+            else -> null
+        }
+        val result = request(key, "/space/pair/dj", input)
+        return PairDj(result.mixtape(), result.getBoolean("yourTurn"))
+    }
+
+    suspend fun pairBlend(key: String, artists: List<String>? = null): PairBlend {
+        val result = request(key, "/space/pair/blend", artists?.let { JSONObject().put("artists", JSONArray(it)) })
+        fun names(field: String) = result.getJSONArray(field).let { array ->
+            List(array.length()) { array.getString(it) }
+        }
+        return PairBlend(names("mine"), names("partner"))
+    }
+
+    suspend fun duetTakes(key: String): List<DuetTake> = request(key, "/space/pair/duet").takes()
+
+    suspend fun uploadDuet(
+        key: String, song: Song, cueMs: Long, replyTo: String?, name: String, audio: ByteArray
+    ): List<DuetTake> = withContext(Dispatchers.IO) {
+        val track = song.pairTrack()
+        val url = (relayUrl + "/space/pair/duet").toHttpUrl().newBuilder()
+            .addQueryParameter("videoId", track.getString("videoId"))
+            .addQueryParameter("title", track.getString("title"))
+            .addQueryParameter("artist", track.getString("artist"))
+            .addQueryParameter("cueMs", cueMs.toString())
+            .addQueryParameter("name", name)
+            .apply { if (replyTo != null) addQueryParameter("replyTo", replyTo) }
+            .build()
+        val body = audio.toRequestBody("audio/mp4".toMediaType())
+        JSONObject(exchange(key, url.toString(), "POST", body).decodeToString()).takes()
+    }
+
+    suspend fun readDuet(key: String, id: String): ByteArray = withContext(Dispatchers.IO) {
+        exchange(key, duetUrl(id))
+    }
+
+    suspend fun deleteDuet(key: String, id: String): List<DuetTake> = withContext(Dispatchers.IO) {
+        JSONObject(exchange(key, duetUrl(id), "DELETE").decodeToString()).takes()
+    }
+
+    private fun duetUrl(id: String): String =
+        (relayUrl + "/space/pair/duet").toHttpUrl().newBuilder().addPathSegment(id).build().toString()
+
+    private fun Song.pairTrack(): JSONObject = JSONObject()
+        .put("videoId", YouTubeArtworkKey.fromUrl(id) ?: throw IOException("Choose a YouTube song first."))
+        .put("title", title.take(200))
+        .put("artist", artist.take(200))
+
+    private fun JSONObject.takes(): List<DuetTake> {
+        val array = getJSONArray("takes")
+        return List(array.length()) { index ->
+            val take = array.getJSONObject(index)
+            DuetTake(
+                take.getString("id"), take.pairSong(), take.getString("name"), take.getLong("cueMs"),
+                if (take.isNull("replyTo")) null else take.getString("replyTo"), take.getBoolean("mine")
+            )
+        }
+    }
+
+    private fun JSONObject.pairSong(): Song {
+        val id = getString("videoId")
+        if (!youtubeVideoId.matches(id)) throw IOException("The relay sent an invalid song.")
+        return Song(
+            "https://www.youtube.com/watch?v=$id", getString("title"), getString("artist"),
+            "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+        )
+    }
+
     suspend fun media(key: String): SpaceMedia = request(key, "/space/media").media()
 
     suspend fun uploadMedia(
@@ -128,7 +243,10 @@ internal class PrivateSpaceClient(
                 }.getOrNull()
                 val missingMedia = response.code == 404 && url.contains("/space/media") &&
                     (error == null || error == "Private Space action not found.")
+                val missingMixtape = response.code == 404 && url.contains("/space/mixtape") &&
+                    (error == null || error == "Private Space action not found.")
                 val message = when {
+                    missingMixtape -> "Update your Studio relay to use Our Mixtape."
                     missingMedia -> "Deploy the Photo Wall and Recordings update to your Studio relay."
                     error != null -> error
                     response.code == 404 -> "Update your Studio relay to enable Private Space."
@@ -139,6 +257,16 @@ internal class PrivateSpaceClient(
             val source = response.body?.source() ?: throw IOException("The relay sent an empty response.")
             if (source.request(SPACE_MEDIA_BYTES.toLong() + 1)) throw IOException("The file is too large.")
             source.readByteArray()
+        }
+    }
+
+    private fun JSONObject.mixtape(): List<SpaceMixtapeTrack> {
+        val tracks = getJSONArray("tracks")
+        return List(tracks.length()) { index ->
+            val track = tracks.getJSONObject(index)
+            SpaceMixtapeTrack(
+                track.getString("id"), track.getString("videoId"), track.pairSong(), track.getString("note")
+            )
         }
     }
 
@@ -165,6 +293,7 @@ internal class PrivateSpaceClient(
 
     private companion object {
         val http = OkHttpClient.Builder().followRedirects(false).build()
+        val youtubeVideoId = Regex("[A-Za-z0-9_-]{11}")
         val jsonType = "application/json".toMediaType()
 
         fun hash(value: String) = MessageDigest.getInstance("SHA-256")

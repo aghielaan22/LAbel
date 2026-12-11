@@ -57,6 +57,7 @@ fun SongOptionsSheet(
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var momentsOpen by remember { mutableStateOf(false) }
     var pickerOpen by remember { mutableStateOf(false) }
     var choosingArtwork by remember { mutableStateOf(false) }
     var loopSong by remember { mutableStateOf<Song?>(null) }
@@ -74,6 +75,10 @@ fun SongOptionsSheet(
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
 
+    if (momentsOpen) {
+        SongMoments(song, onDismiss = onDismiss)
+        return
+    }
     skipSong?.let { track ->
         TrackSkipDialog(track, onDismiss = onDismiss)
         return
@@ -117,6 +122,7 @@ fun SongOptionsSheet(
 
             }
 
+            SheetAction("Song Moments", Icons.Default.Repeat) { momentsOpen = true }
             SheetAction("Play next", Icons.Default.SkipNext) {
                 closeAfter {
                     PlayerController.playNext(song)

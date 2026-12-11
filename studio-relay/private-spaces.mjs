@@ -1,3 +1,5 @@
+import {readBoundedBody} from "./request-body.mjs";
+import {spacePair} from "./space-pair.mjs";
 import {spaceMedia} from "./space-media.mjs";
 
 const keyPattern = /^[0-9a-f]{64}$/;
@@ -38,6 +40,14 @@ export class PrivateSpaces {
       const space = await this.find(storage, user);
       if (!space) return spaceError(403, "Join a space before opening its media.");
       return spaceMedia(request, storage, space.id);
+    }
+    if (path === "/space/mixtape" || path.startsWith("/space/mixtape/")) {
+      return this.mixtape(request, storage, user, path);
+    }
+    if (path.startsWith("/space/pair/")) {
+      const space = await this.find(storage, user);
+      if (!space?.partner) return spaceError(403, "Pair with your partner first.");
+      return spacePair(request, storage, space, user);
     }
     if (request.method !== "POST") return spaceError(404, "Private Space action not found.");
     if (path === "/space/listen") {
@@ -97,6 +107,49 @@ export class PrivateSpaces {
     });
   }
 
+  async mixtape(request, storage, user, path) {
+    const space = await this.find(storage, user);
+    if (!space?.partner) return spaceError(403, "Pair with your partner to open Our Mixtape.");
+
+    const key = "mixtape:" + space.id;
+    const root = "/space/mixtape";
+    if (path === root && request.method === "GET") {
+      return json({tracks: await storage.get(key) ?? []});
+    }
+
+    if (path === root && request.method === "POST") {
+      const body = await readBoundedBody(request, 8192).catch(() => null);
+      if (!body) return spaceError(400, "Send a song and an optional note.");
+      let input;
+      try {
+        input = JSON.parse(new TextDecoder().decode(body));
+      } catch {
+        return spaceError(400, "Send a valid song.");
+      }
+      const track = mixtapeTrack(input);
+      if (!track) return spaceError(400, "Choose a YouTube song and keep the note within 160 characters.");
+      return storage.transaction(async tx => {
+        const tracks = await tx.get(key) ?? [];
+        if (tracks.some(entry => entry.videoId === track.videoId)) return json({tracks});
+        if (tracks.length >= 50) return spaceError(409, "Our Mixtape is full. Remove a song to make room.");
+        const updated = [{id: crypto.randomUUID(), ...track}, ...tracks];
+        await tx.put(key, updated);
+        return json({tracks: updated});
+      });
+    }
+
+    const id = /^\/space\/mixtape\/([a-f0-9-]{36})$/.exec(path)?.[1];
+    if (id && request.method === "DELETE") {
+      return storage.transaction(async tx => {
+        const tracks = await tx.get(key) ?? [];
+        const updated = tracks.filter(entry => entry.id !== id);
+        if (updated.length !== tracks.length) await tx.put(key, updated);
+        return json({tracks: updated});
+      });
+    }
+    return spaceError(404, "Our Mixtape action not found.");
+  }
+
   async find(storage, member) {
     const id = await storage.get("member:" + member);
     return id ? storage.get("space:" + id) : undefined;
@@ -138,6 +191,15 @@ export class PrivateSpaces {
     await storage.put("space:" + space.id, space);
     return json({code, isHost: true});
   }
+}
+
+function mixtapeTrack(input) {
+  const videoId = typeof input?.videoId === "string" ? input.videoId : "";
+  const title = typeof input?.title === "string" ? input.title.trim().slice(0, 200) : "";
+  const artist = typeof input?.artist === "string" ? input.artist.trim().slice(0, 200) : "";
+  const note = typeof input?.note === "string" ? input.note.trim() : "";
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId) || !title || note.length > 160) return null;
+  return {videoId, title, artist, note};
 }
 
 const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";

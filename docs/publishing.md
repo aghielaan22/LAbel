@@ -1,39 +1,50 @@
-# Publishing LAbel v1.1.1
+# Publishing LAbel v1.2.0
 
-The public v1.1.0 APK uses Android version code 5 and app ID `com.aghielaan22.label`. Publish v1.1.1 as a separate stable release. Version 1.1.1 uses code 6 and the same app ID.
+LAbel v1.2.0 uses Android version code **7** and package name `com.aghielaan22.label`. Version 1.1.1 used code 6. Use the original release signing key so Android can install the new APK over the published build.
 
-## Commit and push the source
+## Verify and commit LAbel
 
-Use PowerShell at the local repository root. Apply the v1.1.1 release patch after the Space Media, v1.1.0 release, and Liquid Glass patches. Check that your current branch is `master` and that `origin` is the LAbel repository.
+Apply the 1.2.0 patch after both Our Mixtape patches, the follow-ups patch, and the recommendations compilation fix. Run these commands from your LAbel repository in PowerShell.
 
 ```powershell
 git status -sb
 git remote -v
 git fetch origin
+git add -- README.md app/build.gradle.kts app/src docs studio-relay
+git diff --cached --name-status
+git -c core.whitespace=cr-at-eol diff --cached --check
+git commit -m "Release LAbel v1.2.0"
+git merge origin/master
+.\gradlew.bat :app:fastCheck
+node --test studio-relay/private-spaces.test.mjs studio-relay/relay.test.mjs
 ```
 
-Stage the project files and review the names. APKs go under GitHub Release Assets. Keep local keystores, passwords, and relay secrets off GitHub.
+Before committing, review the staged list and make sure it contains only the intended source and docs. Keep signing files, relay credentials, and generated APKs out of the commit. The APK and metadata already tracked under `app/release` are historical build outputs. Generate a fresh signed APK for this release.
+
+If the merge reports conflicts, resolve and commit them before building.
+
+## Verify the APK and SHAMBO
+
+1. In Android Studio, use **Build → Generate Signed Bundle / APK → APK → release** with the existing signing key. Name the fresh output **LAbel-1.2.0.apk**. Run `apksigner verify --print-certs` on the new APK and the previous released APK and confirm the signing certificate SHA-256 digests match.
+2. Install the signed APK over 1.1.1 on a test device. Confirm Settings shows v1.2.0 and that playlists, likes, and settings are still there.
+3. Switch through the seven icons in **Settings → Appearance → App icon**, open LAbel from the launcher, and switch back to Original. Test while a track is playing and again after closing LAbel.
+4. In a separate SHAMBO checkout, apply its companion patch and run `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest`. Install the matching build, leave Edit Home, and test play, pause, next, and previous in the **built-in LAbel card** while a playlist with at least two tracks is active. Check the **LAbel Now Playing** Android widget separately. Test solo playback before testing a Studio host and guest.
+5. If the SHAMBO checks pass, review its diff, stage `README.md`, `app/build.gradle.kts`, and `app/src`, commit the changes, merge the latest `origin/main` if needed, and push `main` in the SHAMBO repository.
+
+## Push LAbel
+
+After the build and device checks pass, push the tested commit from `master`:
 
 ```powershell
-git add -- .gitignore README.md app/build.gradle.kts app/src docs studio-relay
-git diff --cached --name-only
-git -c core.whitespace=cr-at-eol diff --cached --check
-git commit -m "Release LAbel v1.1.1"
-git merge origin/master
+git push origin master
+git rev-parse HEAD
 ```
 
-If the only conflict is `README.md`, inspect both versions and keep the v1.1.1 content while retaining any edits you made on GitHub. The app source did not change in the inspected remote README commit. After resolving the README, run `git add -- README.md` and `git commit --no-edit`. Once the merge is complete, run `git push -u origin master`. Verify that the pushed source includes version name `1.1.1` and version code `6`.
+Confirm the Android checks pass on GitHub. Use the recorded commit hash for the release tag.
 
-## Build and verify the APK
+## Deploy the Studio relay and publish
 
-1. Build from the exact final commit you intend to tag. Run `.\gradlew.bat :app:fastCheck` on Windows or `./gradlew :app:fastCheck` elsewhere.
-2. In Android Studio, choose **Build → Generate Signed Bundle / APK → APK → release**. Use the keystore and alias for the published v1.1.0 APK and name the result `LAbel-1.1.1.apk`.
-3. Verify the APK's certificate with Android SDK Build Tools. Run `apksigner verify --print-certs` on both the public v1.1.0 APK and the new APK. Their certificate SHA-256 digests should match.
-4. Install the signed APK over the public v1.1.0 build on a test device. Confirm the app reports 1.1.1 and keeps its library and settings. Keep another device on v1.1.0 for the GitHub update test.
-
-## Create the GitHub release
-
-1. Open [Draft a new release](https://github.com/aghielaan22/LAbel/releases/new). Create a new tag `v1.1.1` against the pushed commit used for the build. Select `v1.1.0` as the previous tag if the form offers it.
-2. Title the release **LAbel v1.1.1**, paste [the release notes](releases/v1.1.1.md), and attach the signed `LAbel-1.1.1.apk`.
-3. Leave **This is a pre-release** unchecked. Select **Set as latest release** and publish after the upload finishes.
-4. On the device still running v1.1.0, use **Settings → Updates → Check for updates**. Choose the update, confirm installation in Android, and reopen LAbel to verify it reports 1.1.1.
+1. Deploy the updated relay to your existing Worker using `npx wrangler deploy --config ./studio-relay/wrangler.toml`. Verify Our Mixtape, Take Turns DJ, Blend for Two, and Duet Takes with two paired accounts.
+2. Open [Draft a new release](https://github.com/aghielaan22/LAbel/releases/new). Create tag `v1.2.0` against the pushed commit used for the signed APK. Select `v1.1.1` as the previous tag if GitHub offers that option.
+3. Title it **LAbel v1.2.0**, paste [the release notes](releases/v1.2.0.md), and attach **LAbel-1.2.0.apk**. Review the draft and uploaded asset, then mark it as the latest stable release and publish.
+4. On a device still running 1.1.1, go to **Settings → Updates → Check for updates**, install the update, and confirm it opens as v1.2.0.

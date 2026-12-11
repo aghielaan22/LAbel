@@ -93,5 +93,6 @@ fun ThemePicker() {
                 }
             }
         }
+        ArtworkThemeSettings()
     }
 }

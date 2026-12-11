@@ -200,7 +200,13 @@ private fun PrivateSpaceContent(client: PrivateSpaceClient) {
 
     val mediaKey = recoveryKey
     if (mediaKey != null && space != null) {
-        key(client, mediaKey) { SpaceMediaPanel(client, mediaKey) }
+        key(client, mediaKey) {
+            if (space?.hasPartner == true) {
+                SpaceMixtapePanel(client, mediaKey)
+                SpacePairPanel(client, mediaKey)
+            }
+            SpaceMediaPanel(client, mediaKey)
+        }
     }
 
     if (showKey) recoveryKey?.let { secret ->

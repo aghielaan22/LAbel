@@ -50,20 +50,6 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 
 @Composable
-internal fun ActiveSpaceMedia() {
-    val client = rememberPrivateSpaceClient() ?: return
-    var account by remember(client) { mutableStateOf<String?>(null) }
-    LaunchedEffect(client) {
-        account = try {
-            client.savedKey()
-        } catch (_: IOException) {
-            null
-        }
-    }
-    account?.let { SpaceMediaPanel(client, it) }
-}
-
-@Composable
 internal fun SpaceMediaPanel(client: PrivateSpaceClient, account: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

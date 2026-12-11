@@ -32,7 +32,15 @@ object SoundEngine {
         EqPreset("Rock", listOf(4f, 2f, -1f, 3f, 4f)),
         EqPreset("Pop", listOf(-1f, 2f, 4f, 2f, -1f)),
         EqPreset("Electronic", listOf(5f, 3f, 0f, 2f, 4f)),
-        EqPreset("Acoustic", listOf(3f, 2f, 1f, 2f, 3f))
+        EqPreset("Acoustic", listOf(3f, 2f, 1f, 2f, 3f)),
+        EqPreset("Sub-bass", listOf(5f, 1f, -1f, 0f, 0f)),
+        EqPreset("Hip-hop", listOf(5f, 3f, 0f, 1f, 2f)),
+        EqPreset("Jazz", listOf(3f, 1f, 0f, 2f, 3f)),
+        EqPreset("Classical", listOf(2f, 0f, -1f, 1f, 3f)),
+        EqPreset("Metal", listOf(3f, 2f, -2f, 2f, 3f)),
+        EqPreset("Warm", listOf(2f, 2f, 0f, -1f, -3f)),
+        EqPreset("Late night", listOf(-2f, 0f, 2f, 1f, -2f)),
+        EqPreset("Spoken word", listOf(-4f, -1f, 4f, 3f, -1f))
     )
 
     private var prefs: SharedPreferences? = null

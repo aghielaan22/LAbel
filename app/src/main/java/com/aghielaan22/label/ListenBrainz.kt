@@ -2,13 +2,18 @@ package com.aghielaan22.label
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -26,17 +31,20 @@ object ListenBrainz {
     private const val KEY_USER = "user"
     private const val KEY_PENDING = "pending"
     private const val MAX_PENDING = 300
+    private var userAgent = "LAbel (https://github.com/aghielaan22/LAbel)"
 
     private val client = OkHttpClient()
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val api = Mutex()
+    private var nextRequestAt = 0L
+    private var session = 0
     private val jsonType = "application/json".toMediaType()
     private var prefs: SharedPreferences? = null
 
     var enabled by mutableStateOf(false)
         private set
 
-    var token by mutableStateOf("")
-        private set
+    private var token by mutableStateOf("")
 
     var userName by mutableStateOf<String?>(null)
         private set
@@ -49,46 +57,59 @@ object ListenBrainz {
     fun init(context: Context) {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        if (!version.isNullOrBlank()) userAgent = "LAbel/$version (https://github.com/aghielaan22/LAbel)"
         prefs = p
         enabled = p.getBoolean(KEY_ENABLED, false)
         token = p.getString(KEY_TOKEN, "") ?: ""
         userName = p.getString(KEY_USER, null)
-        if (enabled && isConnected) ioScope.launch { flushPending() }
+        if (enabled && isConnected) retryPending()
     }
 
     /** Checks a token with ListenBrainz. Returns an error message, or null on success. */
-    suspend fun connect(newToken: String): String? = withContext(Dispatchers.IO) {
+    suspend fun connect(newToken: String): String? = api.withLock {
         val t = newToken.trim()
-        if (t.isEmpty()) return@withContext "Paste your user token first."
+        if (t.isEmpty()) return@withLock "Paste your user token first."
+        if (!t.matches(Regex("[A-Za-z0-9]{1,256}"))) {
+            return@withLock "Paste the user token shown in ListenBrainz settings."
+        }
         try {
-            val request = Request.Builder()
-                .url("$BASE/validate-token")
-                .header("Authorization", "Token $t")
-                .get()
-                .build()
-            client.newCall(request).execute().use { response ->
-                val json = JSONObject(response.body?.string().orEmpty())
-                if (json.optBoolean("valid", false)) {
-                    token = t
-                    userName = json.optString("user_name")
-                    enabled = true
-                    prefs?.edit()
-                        ?.putString(KEY_TOKEN, t)
-                        ?.putString(KEY_USER, userName)
-                        ?.putBoolean(KEY_ENABLED, true)
-                        ?.apply()
-                    status = ""
-                    null
-                } else {
-                    "That token wasn't accepted."
+            val startingSession = session
+            waitForRequest()
+            val request = request("/validate-token", t).get().build()
+            val (code, json) = withContext(Dispatchers.IO) {
+                client.newCall(request).execute().use { response ->
+                    response.code to if (response.isSuccessful) {
+                        JSONObject(response.body?.string().orEmpty())
+                    } else null
                 }
             }
-        } catch (e: Exception) {
+            if (startingSession != session) return@withLock "The account changed. Try connecting again."
+            if (code == 401 || code == 403) return@withLock "That token wasn't accepted."
+            if (json == null) return@withLock "ListenBrainz returned error ${code}. Try again."
+            val name = json.optString("user_name")
+            if (!json.optBoolean("valid") || name.isBlank()) return@withLock "That token wasn't accepted."
+
+            val editor = prefs?.edit()
+            if (!name.equals(userName, ignoreCase = true)) editor?.remove(KEY_PENDING)
+            session++
+            token = t
+            userName = name
+            enabled = true
+            status = ""
+            editor?.putString(KEY_TOKEN, t)?.putString(KEY_USER, name)
+                ?.putBoolean(KEY_ENABLED, true)?.apply()
+            retryPending()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             "Couldn't reach ListenBrainz. Check your connection."
         }
     }
 
     fun disconnect() {
+        session++
         token = ""
         userName = null
         enabled = false
@@ -97,29 +118,57 @@ object ListenBrainz {
     }
 
     fun updateEnabled(value: Boolean) {
+        if (enabled == value) return
+        session++
         enabled = value
         prefs?.edit()?.putBoolean(KEY_ENABLED, value)?.apply()
+        if (value) retryPending()
     }
 
-    /** Tells ListenBrainz what's playing right now. */
     fun submitNowPlaying(song: Song) {
         if (!enabled || !isConnected) return
-        ioScope.launch { post("playing_now", listOf(payload(song, null))) }
+        val revision = session
+        scope.launch { api.withLock { post(revision, "playing_now", listOf(payload(song, null))) } }
     }
 
-    /** Records a finished listen. If we're offline, it waits and is sent later. */
     fun submitListen(song: Song, listenedAtSeconds: Long) {
         if (!enabled || !isConnected) return
-        ioScope.launch {
-            val item = payload(song, listenedAtSeconds)
-            if (post("single", listOf(item))) {
-                status = "Last sent: ${song.title}"
-                flushPending()
-            } else {
-                addPending(item)
-                status = "Offline, will send later"
+        val revision = session
+        scope.launch {
+            api.withLock {
+                val item = payload(song, listenedAtSeconds)
+                val code = post(revision, "single", listOf(item))
+                if (!isCurrent(revision)) return@withLock
+                when {
+                    code in 200..299 -> {
+                        status = "Last sent: ${song.title}"
+                        flushPending(revision)
+                    }
+                    retryable(code) -> {
+                        addPending(item)
+                        status = "Waiting to retry scrobbling"
+                    }
+                    else -> status = "ListenBrainz refused a listen (code ${code})"
+                }
             }
         }
+    }
+
+    private fun retryPending() {
+        val revision = session
+        scope.launch { api.withLock { flushPending(revision) } }
+    }
+
+    private fun isCurrent(revision: Int) = revision == session && enabled && isConnected
+
+    private fun request(path: String, authorization: String) = Request.Builder()
+        .url(BASE + path)
+        .header("Authorization", "Token $authorization")
+        .header("User-Agent", userAgent)
+
+    private suspend fun waitForRequest() {
+        delay((nextRequestAt - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        nextRequestAt = SystemClock.elapsedRealtime() + 1_100
     }
 
     // ---- Internals ----
@@ -142,34 +191,33 @@ object ListenBrainz {
         }
     }
 
-    /** True if the request was handled (sent, or rejected for good). False means try again later. */
-    private fun post(listenType: String, items: List<JSONObject>): Boolean {
+    private suspend fun post(revision: Int, listenType: String, items: List<JSONObject>): Int {
+        if (!isCurrent(revision)) return 0
+        waitForRequest()
+        if (!isCurrent(revision)) return 0
+        val body = JSONObject().put("listen_type", listenType).put("payload", JSONArray(items))
+        val request = request("/submit-listens", token)
+            .post(body.toString().toRequestBody(jsonType))
+            .build()
         return try {
-            val body = JSONObject().apply {
-                put("listen_type", listenType)
-                put("payload", JSONArray(items))
-            }
-            val request = Request.Builder()
-                .url("$BASE/submit-listens")
-                .header("Authorization", "Token $token")
-                .post(body.toString().toRequestBody(jsonType))
-                .build()
-            client.newCall(request).execute().use { response ->
-                when {
-                    response.isSuccessful -> true
-                    response.code == 429 || response.code >= 500 -> false
-                    else -> {
-                        status = "ListenBrainz refused a listen (code ${response.code})"
-                        true // not worth retrying
-                    }
+            val (code, retryAfter) = withContext(Dispatchers.IO) {
+                client.newCall(request).execute().use { response ->
+                    response.code to response.header("X-RateLimit-Reset-In")?.toLongOrNull()
                 }
             }
-        } catch (e: Exception) {
-            false
+            if (code == 429 && retryAfter != null) {
+                nextRequestAt = maxOf(nextRequestAt, SystemClock.elapsedRealtime() + retryAfter.coerceIn(0, 600) * 1_000)
+            }
+            code
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            0
         }
     }
 
-    @Synchronized
+    private fun retryable(code: Int) = code == 0 || code == 429 || code >= 500
+
     private fun addPending(item: JSONObject) {
         val p = prefs ?: return
         val array = try {
@@ -184,8 +232,8 @@ object ListenBrainz {
         p.edit().putString(KEY_PENDING, trimmed.toString()).apply()
     }
 
-    @Synchronized
-    private fun flushPending() {
+    private suspend fun flushPending(revision: Int) {
+        if (!isCurrent(revision)) return
         val p = prefs ?: return
         val array = try {
             JSONArray(p.getString(KEY_PENDING, "[]"))
@@ -195,7 +243,8 @@ object ListenBrainz {
         if (array.length() == 0) return
 
         val batch = (0 until minOf(array.length(), 100)).map { array.getJSONObject(it) }
-        if (post("import", batch)) {
+        val code = post(revision, "import", batch)
+        if (isCurrent(revision) && code in 200..299) {
             val rest = JSONArray()
             for (i in batch.size until array.length()) rest.put(array.get(i))
             p.edit().putString(KEY_PENDING, rest.toString()).apply()

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 internal enum class WidgetAction(val intentAction: String) {
+    Toggle("com.aghielaan22.label.widget.TOGGLE"),
     Play("com.aghielaan22.label.widget.PLAY"),
     Pause("com.aghielaan22.label.widget.PAUSE"),
     Next("com.aghielaan22.label.widget.NEXT")
@@ -193,7 +194,6 @@ class NowPlayingWidget : AppWidgetProvider() {
             )
             val hasSong = display.title != null
             val controlsVisible = hasSong && !locked
-            val mainAction = if (display.isPlaying) WidgetAction.Pause else WidgetAction.Play
             val subtitle = when {
                 locked -> context.getString(R.string.widget_label_studio)
                 !hasSong -> context.getString(R.string.widget_label_open)
@@ -219,7 +219,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                 )
                 setOnClickPendingIntent(
                     R.id.widget_play_pause,
-                    if (controlsVisible) actionIntent(context, mainAction) else open
+                    if (controlsVisible) actionIntent(context, WidgetAction.Toggle) else open
                 )
                 setViewVisibility(R.id.widget_play_pause, if (locked) View.INVISIBLE else View.VISIBLE)
                 setViewVisibility(R.id.widget_next, if (controlsVisible && display.canNext) View.VISIBLE else View.GONE)

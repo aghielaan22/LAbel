@@ -43,6 +43,15 @@ Deploy the updated relay with the command above, then install the updated Androi
 - Either member can play, download, or remove a shared take. A space holds up to three recordings. The app records up to 90 seconds per take and saves an M4A file. Uploaded files are capped at 1 MiB each.
 - After changing media on one phone, tap **Refresh shared media** on the other. Photos and recordings stay in the space when a listening session ends.
 
+## Our Mixtape
+
+Deploy the updated Worker to the relay both phones already use, then install the updated app on each phone. The relay reports `"spaceMixtape":true` at `/health`. Existing paired accounts can open the mixtape immediately.
+
+- Play a track, open **Space → Our Mixtape → Open mixtape**, then tap **Save current song**. Add an optional note of up to 160 characters.
+- Either partner can save or remove a song. The mixtape holds up to 50 distinct YouTube tracks and displays the newest additions first. If both people save the same track, the first note stays with it.
+- Reopen the mixtape or tap **Refresh** to see changes from the other phone. Tap a track to play from there or tap **Play mixtape** to start with the newest track. During a Studio session, the host starts playback.
+- Tracks and notes stay in Private Space after a listening session ends. A removed track and its note disappear from the shared list for both people.
+
 ## Check with two phones
 
 Start a Studio on the first phone and join on the second. Start a song, send a text with emoji and a sticker in both directions, and check that playback continues. Disconnect and reconnect the second phone to check that chat history comes back. End the Studio to verify that its invitation stops working.

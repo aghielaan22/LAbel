@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -89,7 +90,24 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 }
             }
 
-            if (HistoryRepository.recentSongs.isNotEmpty()) {
+            item(key = "moods") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(HomeMood.entries, key = { it.name }) { mood ->
+                        FilterChip(
+                            selected = HomeRepository.mood == mood,
+                            onClick = { HomeRepository.selectMood(mood) },
+                            label = { Text(mood.label) }
+                        )
+                    }
+                }
+            }
+
+            item(key = "station") { StationButton() }
+
+            if (HomeRepository.mood == HomeMood.All && HistoryRepository.recentSongs.isNotEmpty()) {
                 item(key = "recent") {
                     SongShelf("Recently played", HistoryRepository.recentSongs.toList())
                 }
@@ -137,7 +155,7 @@ fun SongShelf(title: String, songs: List<Song>, modifier: Modifier = Modifier) {
         ) {
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
                 SongCard(song) {
-                    PlayerController.playQueue(songs, index)
+                    PlayerController.playDiscoveryQueue(songs, index)
                 }
             }
         }

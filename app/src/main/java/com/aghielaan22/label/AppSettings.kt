@@ -41,6 +41,15 @@ object AppSettings {
     var appTheme by mutableStateOf(AppTheme.Dynamic)
         private set
 
+    var themeArtwork by mutableStateOf<String?>(null)
+        private set
+
+    var themeArtworkStrength by mutableStateOf(0.55f)
+        private set
+
+    var customThemeHue by mutableStateOf<Float?>(null)
+        private set
+
     var audioQuality by mutableStateOf(AudioQuality.High)
         private set
 
@@ -90,6 +99,9 @@ object AppSettings {
         val defaults = GlassPreset.Balanced.style
         fun setting(key: String, fallback: Float) =
             p.getFloat(key, fallback).takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: fallback
+        themeArtwork = p.getString("theme_artwork", null)
+        themeArtworkStrength = setting("theme_artwork_strength", 0.55f)
+        customThemeHue = p.getFloat("custom_theme_hue", -1f).takeIf { it in 0f..359f }
         glassStyle = defaults.copy(
             transparency = setting(KEY_GLASS_TRANSPARENCY, defaults.transparency),
             blur = setting("glass_blur", defaults.blur),
@@ -112,6 +124,21 @@ object AppSettings {
     fun updateAppTheme(theme: AppTheme) {
         appTheme = theme
         prefs?.edit()?.putString(KEY_APP_THEME, theme.name)?.apply()
+    }
+
+    fun updateThemeArtwork(value: String?) {
+        themeArtwork = value
+        prefs?.edit()?.putString("theme_artwork", value)?.apply()
+    }
+
+    fun updateThemeArtworkStrength(value: Float) {
+        themeArtworkStrength = value.coerceIn(0f, 1f)
+        prefs?.edit()?.putFloat("theme_artwork_strength", themeArtworkStrength)?.apply()
+    }
+
+    fun updateCustomThemeHue(value: Float?) {
+        customThemeHue = value
+        prefs?.edit()?.putFloat("custom_theme_hue", value ?: -1f)?.apply()
     }
 
     fun updateAudioQuality(quality: AudioQuality) {

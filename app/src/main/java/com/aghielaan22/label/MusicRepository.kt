@@ -85,8 +85,8 @@ object MusicRepository {
                     ?.let { "https://www.youtube.com/watch?v=$it" } ?: item.url
                 toSong(item).copy(id = id)
             }
-            .filter { it.id != song.id }
-            .distinctBy { it.id }
+            .filter { it.playbackKey != song.playbackKey }
+            .distinctBy { it.playbackKey }
     }
     /** Loads a YouTube or YouTube Music playlist: its name and up to [maxSongs] songs. */
     fun importPlaylist(url: String, maxSongs: Int = 500): Pair<String, List<Song>> {

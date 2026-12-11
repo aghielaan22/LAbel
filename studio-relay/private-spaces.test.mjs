@@ -241,3 +241,152 @@ test("photo order and cover are shared and stale orders are rejected", async () 
   assert.deepEqual(media.photos.map(photo => photo.id), ids);
   assert.equal(media.cover, ids[0]);
 });
+
+test("Our Mixtape is shared by a pair and survives ending a Studio", async () => {
+  const env = environment();
+  const path = "/space/mixtape";
+  await call(env, "/space/create", owner, {name: "Our space"});
+  assert.equal((await call(env, path, owner)).status, 403);
+  const {space} = await (await call(env, "/space/invite", owner, {})).json();
+  await call(env, "/space/join", partner, {code: space.invite});
+
+  const song = {videoId: "abcdefghijk", title: "First song", artist: "An artist", note: "For our drive"};
+  const saved = await call(env, path, owner, song);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.headers.get("Cache-Control"), "no-store");
+  const {tracks: [track]} = await saved.json();
+  assert.deepEqual(track, {id: track.id, ...song});
+  assert.deepEqual(await (await call(env, path, partner)).json(), {tracks: [track]});
+  assert.equal((await call(env, path, other)).status, 403);
+  assert.equal((await call(env, path, null)).status, 401);
+
+  const fourth = "d".repeat(64);
+  await call(env, "/space/create", other, {name: "Other space"});
+  const otherSpace = (await (await call(env, "/space/invite", other, {})).json()).space;
+  await call(env, "/space/join", fourth, {code: otherSpace.invite});
+  assert.deepEqual(await (await call(env, path, other)).json(), {tracks: []});
+  const remove = key => worker.fetch(new Request(root + path + "/" + track.id, {
+    method: "DELETE",
+    headers: {Authorization: "Bearer " + key}
+  }), env);
+  assert.deepEqual(await (await remove(other)).json(), {tracks: []});
+  assert.deepEqual(await (await call(env, path, partner)).json(), {tracks: [track]});
+
+  const {code} = await (await call(env, "/space/listen", owner, {})).json();
+  const {room} = env.ROOMS.get(code);
+  await room.webSocketMessage({deserializeAttachment: () => ({host: true})}, '{"t":"end"}');
+  assert.equal(room.room, undefined);
+  assert.deepEqual(await (await call(env, path, partner)).json(), {tracks: [track]});
+
+  assert.deepEqual(await (await remove(partner)).json(), {tracks: []});
+  const {tracks: [replacement]} = await (await call(env, path, owner, song)).json();
+  assert.notEqual(replacement.id, track.id);
+  assert.deepEqual(await (await remove(partner)).json(), {tracks: [replacement]});
+});
+
+test("Our Mixtape validates input and serializes duplicate adds and capacity", async () => {
+  const env = environment();
+  await createPair(env);
+  const path = "/space/mixtape";
+  const song = {videoId: "abcdefghijk", title: "Song", artist: "Artist", note: "Our song"};
+  for (const changes of [
+    {videoId: "https://example.com/"},
+    {title: "   "},
+    {note: "a".repeat(161)},
+    {note: "a".repeat(8192)}
+  ]) {
+    assert.equal((await call(env, path, owner, {...song, ...changes})).status, 400);
+  }
+
+  const responses = await Promise.all([
+    call(env, path, owner, song),
+    call(env, path, partner, {...song, note: "Another note"})
+  ]);
+  const [first, second] = await Promise.all(responses.map(response => response.json()));
+  assert.equal(first.tracks.length, 1);
+  assert.deepEqual(first, second);
+
+  const additions = await Promise.all(Array.from({length: 50}, (_, index) =>
+    call(env, path, index % 2 ? owner : partner, {
+      ...song, videoId: String(index).padStart(11, "0")
+    })
+  ));
+  assert.equal(additions.filter(response => response.status === 409).length, 1);
+  const {tracks} = await (await call(env, path, owner)).json();
+  assert.equal(tracks.length, 50);
+  assert.equal((await call(env, path, partner, song)).status, 200);
+});
+
+const pairSong = {videoId: "AbCdEfGhI_1", title: "First song", artist: "An artist"};
+const nextPairSong = {...pairSong, videoId: "AbCdEfGhI_2", title: "Second song"};
+
+test("DJ picks alternate, reject stale resets and are private to the pair", async () => {
+  const env = environment();
+  await createPair(env);
+  const path = "/space/pair/dj";
+  assert.equal((await call(env, path, other)).status, 403);
+  const added = await Promise.all([call(env, path, owner, pairSong), call(env, path, owner, nextPairSong)]);
+  assert.deepEqual(added.map(result => result.status).sort(), [200, 409]);
+  const initial = await (await call(env, path, partner)).json();
+  assert.equal(initial.yourTurn, true);
+  const alternate = initial.tracks[0].videoId === pairSong.videoId ? nextPairSong : pairSong;
+  assert.equal((await call(env, path, partner, alternate)).status, 200);
+  assert.equal((await call(env, path, owner, {reset: true, lastId: initial.tracks[0].id})).status, 409);
+  const updated = await (await call(env, path, owner)).json();
+  assert.deepEqual(updated.tracks.map(pick => pick.by), ["owner", "partner"]);
+  const reset = await call(env, path, owner, {reset: true, lastId: updated.tracks[1].id});
+  assert.deepEqual(await reset.json(), {tracks: [], yourTurn: true});
+});
+
+test("weekly blend only reveals artists when both users opt in, and expires each week", async t => {
+  let now = Date.UTC(2026, 11, 6, 23, 59);
+  t.mock.method(Date, "now", () => now);
+  const env = environment();
+  await createPair(env);
+  const path = "/space/pair/blend";
+  await call(env, path, owner, {artists: ["First artist"]});
+  assert.deepEqual(await (await call(env, path, partner)).json(), {mine: [], partner: []});
+  assert.deepEqual(await (await call(env, path, partner, {artists: ["Second artist"]})).json(), {
+    mine: ["Second artist"], partner: ["First artist"]
+  });
+  await call(env, path, owner, {artists: []});
+  assert.deepEqual(await (await call(env, path, partner)).json(), {mine: ["Second artist"], partner: []});
+  assert.equal((await call(env, path, owner, {artists: [42]})).status, 400);
+  now += 120_000;
+  assert.deepEqual(await (await call(env, path, partner)).json(), {mine: [], partner: []});
+});
+
+test("duet replies reference the same song and only the recording owner can delete the audio", async () => {
+  const env = environment();
+  await createPair(env);
+  const path = "/space/pair/duet";
+  const bytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 1, 2, 3, 4]);
+  const upload = (key, song = pairSong, replyTo) => {
+    const query = new URLSearchParams({...song, cueMs: "9200", name: "Vocal"});
+    if (replyTo) query.set("replyTo", replyTo);
+    return worker.fetch(new Request(root + path + "?" + query, {
+      method: "POST",
+      headers: {Authorization: "Bearer " + key, "Content-Type": "audio/mp4"},
+      body: bytes
+    }), env);
+  };
+  const deleteTake = (key, id) => worker.fetch(new Request(root + path + "/" + id, {
+    method: "DELETE", headers: {Authorization: "Bearer " + key}
+  }), env);
+  assert.equal((await upload(other)).status, 403);
+  const original = (await (await upload(owner)).json()).takes[0];
+  assert.equal(original.cueMs, 9200);
+  assert.equal(original.mine, true);
+  assert.equal((await upload(owner, pairSong, original.id)).status, 409);
+  assert.equal((await upload(partner, nextPairSong, original.id)).status, 409);
+  const reply = (await (await upload(partner, pairSong, original.id)).json()).takes[1];
+  assert.equal(reply.replyTo, original.id);
+  assert.equal((await upload(partner, pairSong, original.id)).status, 409);
+  assert.equal((await call(env, path + "/" + original.id, other)).status, 403);
+  const audio = await call(env, path + "/" + original.id, partner);
+  assert.deepEqual(new Uint8Array(await audio.arrayBuffer()), bytes);
+  assert.equal((await deleteTake(partner, original.id)).status, 403);
+  const removed = await deleteTake(owner, original.id);
+  assert.deepEqual((await removed.json()).takes.map(take => [take.id, take.replyTo]), [[reply.id, null]]);
+  assert.equal((await call(env, path + "/" + original.id, partner)).status, 404);
+});

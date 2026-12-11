@@ -20,7 +20,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +29,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import java.util.UUID
-import kotlinx.coroutines.withContext
 
 @OptIn(UnstableApi::class)
 object PlayerController {
@@ -60,6 +58,8 @@ object PlayerController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var radioJob: Job? = null
     private var radioSeedId: String? = null
+    private var stationDiscovery by mutableStateOf<Float?>(null)
+    internal val stationActive get() = stationDiscovery != null
 
     var queueSongs by mutableStateOf<List<Song>>(emptyList())
         private set
@@ -305,7 +305,16 @@ object PlayerController {
         val ready = withTimeoutOrNull(4_500L) { connectionReady?.await() }
         val c = controller ?: return
         if (ready != true || controlsLocked || c.currentMediaItem == null) return
-        when (action) {
+        val liveAction = if (action == WidgetAction.Toggle) {
+            if (c.playWhenReady && c.playerError == null && c.playbackState != Player.STATE_ENDED) {
+                WidgetAction.Pause
+            } else {
+                WidgetAction.Play
+            }
+        } else {
+            action
+        }
+        when (liveAction) {
             WidgetAction.Play -> {
                 if (c.playerError != null) {
                     retryPlayback()
@@ -317,6 +326,7 @@ object PlayerController {
             }
             WidgetAction.Pause -> c.pause()
             WidgetAction.Next -> if (c.hasNextMediaItem()) next()
+            WidgetAction.Toggle -> Unit
         }
     }
 
@@ -324,7 +334,9 @@ object PlayerController {
         ListenTracker.onSongChanged(currentSong)
         currentSong?.let { song ->
             HistoryRepository.add(song)
-            if (AppSettings.autoplay && !controlsLocked && currentIndex >= queueSongs.lastIndex) {
+            if ((AppSettings.autoplay || stationDiscovery != null) && !controlsLocked &&
+                currentIndex >= queueSongs.lastIndex
+            ) {
                 loadRadio(song)
             }
         }
@@ -413,8 +425,45 @@ object PlayerController {
 
     // ---- Everyday controls ----
 
+    internal fun playDiscoveryQueue(songs: List<Song>, startIndex: Int) {
+        val selected = songs.getOrNull(startIndex) ?: return
+        val unique = uniqueSuggestions(songs, preferred = selected)
+        playQueue(unique, unique.indexOf(selected))
+    }
+
+    internal fun playStation(songs: List<Song>, discovery: Float) {
+        playQueue(songs, 0, discovery = discovery)
+    }
+
+    internal suspend fun steerStation(discovery: Float): String? {
+        val c = controller ?: return "The player is still starting."
+        val item = c.currentMediaItem ?: return "Play a station first."
+        val seed = item.toQueueSong() ?: return "Choose a song first."
+        if (!stationActive || controlsLocked || StudioController.active) return "Play a solo station first."
+        val generation = queueGeneration
+        val oldCount = c.mediaItemCount
+        val oldLast = c.getMediaItemAt(oldCount - 1).mediaId
+        val fresh = Recommendations.radio(seed, discovery = discovery, limit = 30)
+        if (fresh.isEmpty()) return "Couldn't find more tracks. Try again."
+        if (controller !== c || generation != queueGeneration || c.currentMediaItem?.mediaId != item.mediaId ||
+            c.mediaItemCount != oldCount || c.getMediaItemAt(oldCount - 1).mediaId != oldLast ||
+            StudioController.active || controlsLocked
+        ) {
+            return "Playback changed. Retune from the current song."
+        }
+        radioJob?.cancel()
+        radioSeedId = null
+        stationDiscovery = discovery
+        c.replaceMediaItems(c.currentMediaItemIndex + 1, c.mediaItemCount, fresh.map { it.toMediaItem() })
+        return null
+    }
+
     /** Plays [songs] as a queue, starting at [startIndex]. */
-    fun playQueue(songs: List<Song>, startIndex: Int) {
+    fun playQueue(songs: List<Song>, startIndex: Int, startPositionMs: Long = 0L) {
+        playQueue(songs, startIndex, startPositionMs, discovery = null)
+    }
+
+    private fun playQueue(songs: List<Song>, startIndex: Int, startPositionMs: Long = 0L, discovery: Float?) {
         if (blocked()) return
         val c = controller ?: run {
             errorMessage = "Player is still starting, try again"
@@ -428,10 +477,11 @@ object PlayerController {
         errorMessage = null
         radioJob?.cancel()
         radioSeedId = null
+        stationDiscovery = discovery
         queueSongs = songs
         currentIndex = startIndex
         currentSong = songs.getOrNull(startIndex)
-        c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0L)
+        c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, startPositionMs.coerceAtLeast(0))
         c.prepare()
         c.play()
         StudioController.hostChanged()
@@ -442,27 +492,28 @@ object PlayerController {
      * as long as the queue still ends with [seed] when they arrive.
      */
     private fun loadRadio(seed: Song) {
-        if (radioSeedId == seed.id) return
-        radioSeedId = seed.id
+        if (radioSeedId == seed.playbackKey) return
+        radioSeedId = seed.playbackKey
         radioJob?.cancel()
         radioJob = scope.launch {
-            val similar = try {
-                withContext(Dispatchers.IO) { MusicRepository.getRadio(seed) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                radioSeedId = null // allow another try later
+            val generation = queueGeneration
+            val similar = Recommendations.radio(seed, discovery = stationDiscovery ?: 0.45f, limit = 50)
+            val c = controller ?: return@launch
+            if (generation != queueGeneration || controlsLocked) return@launch
+            if (!AppSettings.autoplay && stationDiscovery == null) return@launch
+            if (c.currentMediaItem?.toQueueSong()?.playbackKey != seed.playbackKey ||
+                c.currentMediaItemIndex != c.mediaItemCount - 1
+            ) {
+                radioSeedId = null
                 return@launch
             }
 
-            val c = controller ?: return@launch
-            if (queueSongs.lastOrNull()?.id != seed.id) return@launch // the user moved on
-
-            val alreadyQueued = queueSongs.map { it.id }.toSet()
-            val fresh = similar
-                .filter { it.id !in alreadyQueued && !StatsRepository.isDisliked(it.id) }
-                .take(30)
-            if (fresh.isEmpty()) return@launch
+            val queued = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).toQueueSong() }
+            val fresh = uniqueSuggestions(similar, alreadyQueued = queued).take(30)
+            if (fresh.isEmpty()) {
+                radioSeedId = null
+                return@launch
+            }
 
             queueSongs = queueSongs + fresh
             c.addMediaItems(fresh.map { it.toMediaItem() })
@@ -717,6 +768,7 @@ object PlayerController {
         if (songs.isEmpty()) return
         radioJob?.cancel()
         radioSeedId = null
+        stationDiscovery = null
         queueGeneration++
         pendingRemoval = null
         restoredItem = null

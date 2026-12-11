@@ -13,7 +13,7 @@ export default {
       return new Response("Invalid server key", {status: 401});
     }
     if (pathname === "/health" && request.method === "GET") {
-      return Response.json({ok: true, chat: true, privateSpaces: true, spaceMedia: true});
+      return Response.json({ok: true, chat: true, privateSpaces: true, spaceMedia: true, spaceMixtape: true});
     }
     if (pathname === "/create" && request.method === "POST") {
       return allocateStudio(env.ROOMS);

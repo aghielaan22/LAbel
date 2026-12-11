@@ -17,6 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -25,6 +29,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun ScrobbleSettings() {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val browser = LocalUriHandler.current
     var tokenInput by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -56,17 +62,39 @@ fun ScrobbleSettings() {
         } else {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text(
-                    text = "ListenBrainz is a free, open service that keeps your listening history. " +
-                            "Create an account, then copy your user token from its settings page " +
-                            "(listenbrainz.org/settings) and paste it here.",
+                    text = "Sign in or create a MusicBrainz account, then copy the user token " +
+                            "from ListenBrainz settings and return here to connect.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                TextButton(onClick = {
+                    runCatching { browser.openUri("https://listenbrainz.org/login/") }
+                        .onFailure { message = "Couldn't open the sign-in page." }
+                }) { Text("Sign in or create an account") }
+                Row {
+                    TextButton(onClick = {
+                        runCatching { browser.openUri("https://listenbrainz.org/settings/") }
+                            .onFailure { message = "Couldn't open token settings." }
+                    }) { Text("Get token") }
+                    TextButton(enabled = !busy, onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        val clip = clipboard?.primaryClip
+                        val pasted = if (clip != null && clip.itemCount > 0) {
+                            clip.getItemAt(0).text?.toString()?.trim().orEmpty()
+                        } else ""
+                        if (pasted.isEmpty()) message = "Copy your ListenBrainz token first."
+                        else {
+                            tokenInput = pasted
+                            message = null
+                        }
+                    }) { Text("Paste token") }
+                }
                 OutlinedTextField(
                     value = tokenInput,
-                    onValueChange = { tokenInput = it },
+                    onValueChange = { tokenInput = it.take(256) },
                     label = { Text("User token") },
                     singleLine = true,
+                    enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -82,11 +110,14 @@ fun ScrobbleSettings() {
                 }
                 Button(
                     onClick = {
+                        busy = true
                         scope.launch {
-                            busy = true
-                            message = ListenBrainz.connect(tokenInput)
-                            busy = false
-                            if (message == null) tokenInput = ""
+                            try {
+                                message = ListenBrainz.connect(tokenInput)
+                                if (message == null) tokenInput = ""
+                            } finally {
+                                busy = false
+                            }
                         }
                     },
                     enabled = !busy && tokenInput.isNotBlank(),

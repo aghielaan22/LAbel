@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_retro_background">#251109</color>
+    <color name="launcher_pixel_background">#22064D</color>
+    <color name="launcher_impressionist_background">#172891</color>
+    <color name="launcher_bauhaus_background">#F8EAD3</color>
+    <color name="launcher_neon_background">#0A0521</color>
+    <color name="launcher_chrome_background">#11151B</color>
+    <color name="launcher_ink_background">#F3DFC0</color>
+</resources>

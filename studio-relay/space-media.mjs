@@ -1,3 +1,5 @@
+import {readBoundedBody} from "./request-body.mjs";
+
 const maxBytes = 1024 * 1024;
 const limits = {photo: 5, voice: 3};
 const types = {photo: "image/jpeg", voice: "audio/mp4"};
@@ -9,27 +11,6 @@ function json(value, status = 200) {
 
 function error(status, message) {
   return json({error: message}, status);
-}
-
-async function readMedia(request) {
-  if (!request.body || Number(request.headers.get("Content-Length")) > maxBytes) return null;
-  const buffer = new Uint8Array(maxBytes);
-  const reader = request.body.getReader();
-  let length = 0;
-  try {
-    while (true) {
-      const {value, done} = await reader.read();
-      if (done) return length ? buffer.slice(0, length) : null;
-      if (length + value.byteLength > maxBytes) {
-        await reader.cancel();
-        return null;
-      }
-      buffer.set(value, length);
-      length += value.byteLength;
-    }
-  } finally {
-    reader.releaseLock();
-  }
 }
 
 function matchesFormat(bytes, kind) {
@@ -72,7 +53,7 @@ export async function spaceMedia(request, storage, spaceId) {
     if (request.headers.get("Content-Type") !== types[kind]) {
       return error(415, kind === "photo" ? "Choose a JPEG photo." : "Choose an M4A recording.");
     }
-    const payload = await readMedia(request).catch(() => null);
+    const payload = await readBoundedBody(request, maxBytes).catch(() => null);
     if (!payload) return error(413, "Choose a file smaller than 1 MiB.");
     if (!matchesFormat(payload, kind)) return error(415, "This file doesn't match its media format.");
     const suppliedTitle = (url.searchParams.get("title") ?? "").trim().slice(0, 60);

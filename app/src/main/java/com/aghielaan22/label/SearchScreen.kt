@@ -190,7 +190,7 @@ private fun SearchResults(
             // Start with just this song, and let autoplay add similar ones
             PlayerController.playQueue(listOf(list[index]), 0)
         } else {
-            PlayerController.playQueue(list, index)
+            PlayerController.playDiscoveryQueue(list, index)
         }
     }
 

@@ -60,6 +60,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     options = ThemeMode.entries.map { it to it.label },
                     selected = AppSettings.themeMode
                 ) { AppSettings.updateThemeMode(it) }
+                LauncherIconPicker()
                 ThemePicker()
                 SwitchRow(
                     title = "Music-reactive glow",

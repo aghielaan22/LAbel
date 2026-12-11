@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,7 +75,12 @@ internal fun PrivateSpaceScreen(modifier: Modifier = Modifier) {
         when {
             StudioController.active && StudioController.isPrivateSession -> {
                 ActiveStudio()
-                ActiveSpaceMedia()
+                StudioController.privateAccess?.let { access ->
+                    key(access) {
+                        SpaceMixtapePanel(access.client, access.recoveryKey)
+                        SpaceMediaPanel(access.client, access.recoveryKey)
+                    }
+                }
             }
             !StudioController.isConfigured || showServerSetup -> ServerSetup(
                 requirePrivateSpaces = true,

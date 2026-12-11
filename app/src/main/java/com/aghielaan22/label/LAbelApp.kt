@@ -141,7 +141,10 @@ fun LAbelApp(
                     .glassSource(glass),
                 color = MaterialTheme.colorScheme.background
             ) {
-                AuroraBackground()
+                Box(Modifier.fillMaxSize()) {
+                    AuroraBackground()
+                    ThemePaintingBackdrop()
+                }
             }
 
             // Extra backdrop sampling on scrolling screens is opt-in.

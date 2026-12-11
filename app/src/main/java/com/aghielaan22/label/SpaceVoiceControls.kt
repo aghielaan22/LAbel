@@ -75,6 +75,7 @@ internal fun SpaceVoiceControls(
     canSave: Boolean,
     title: String,
     onRecord: () -> Unit = {},
+    canStart: Boolean = canSave,
     onSave: suspend (String, ByteArray) -> Unit
 ) {
     val context = LocalContext.current
@@ -87,6 +88,7 @@ internal fun SpaceVoiceControls(
     var message by remember { mutableStateOf<String?>(null) }
 
     fun start() {
+        if (!canStart) return
         playback.stop()
         onRecord()
         message = null
@@ -166,7 +168,7 @@ internal fun SpaceVoiceControls(
                     }) { Text("Discard") }
                 }
             }
-            else -> TextButton(enabled = canSave, onClick = {
+            else -> TextButton(enabled = canStart, onClick = {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                     PackageManager.PERMISSION_GRANTED
                 ) start()
@@ -276,13 +278,17 @@ internal class SpaceVoicePlayback {
     private var media: MediaPlayer? = null
     private var temporaryFile: File? = null
 
-    fun play(context: Context, id: String, bytes: ByteArray, onError: () -> Unit) {
+    fun play(
+        context: Context, id: String, bytes: ByteArray,
+        onReady: ((() -> Unit) -> Unit)? = null,
+        onError: () -> Unit
+    ) {
         stop()
         try {
             val file = File.createTempFile("label-preview-", ".m4a", context.cacheDir)
             temporaryFile = file
             file.writeBytes(bytes)
-            open(file, id, onError)
+            open(file, id, onReady, onError)
         } catch (_: Exception) {
             stop()
             onError()
@@ -291,16 +297,19 @@ internal class SpaceVoicePlayback {
 
     fun playFile(file: File, id: String, onError: () -> Unit) {
         stop()
-        open(file, id, onError)
+        open(file, id, null, onError)
     }
 
-    private fun open(file: File, id: String, onError: () -> Unit) {
+    private fun open(file: File, id: String, onReady: ((() -> Unit) -> Unit)?, onError: () -> Unit) {
         val player = MediaPlayer()
         media = player
         playing = id
         try {
             file.inputStream().use { player.setDataSource(it.fd) }
-            player.setOnPreparedListener { if (it === media) it.start() }
+            player.setOnPreparedListener {
+                val start = { if (player === media) player.start() }
+                if (onReady == null) start() else onReady(start)
+            }
             player.setOnCompletionListener { if (it === media) stop() }
             player.setOnErrorListener { source, _, _ ->
                 if (source === media) {

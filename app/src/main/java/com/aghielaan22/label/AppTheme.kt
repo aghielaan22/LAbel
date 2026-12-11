@@ -24,6 +24,10 @@ enum class AppTheme(val label: String, val seed: Color?, val amoled: Boolean = f
     Rose("Rose", Color(0xFFE91E63)),
     Gold("Gold", Color(0xFFFFB300)),
     Mono("Mono", Color(0xFF9E9E9E)),
+    VanGogh("Van Gogh", Color(0xFF265A94)),
+    Monet("Monet", Color(0xFF689180)),
+    BluePeriod("Blue Period", Color(0xFF406693)),
+    Seurat("Seurat", Color(0xFFA48543)),
     Amoled("AMOLED", Color(0xFF7C4DFF), amoled = true)
 }
 
@@ -113,11 +117,12 @@ fun LAbelAppTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
     val theme = AppSettings.appTheme
 
     val colors = if (theme == AppTheme.AlbumArt) rememberSongColors(PlayerController.currentSong) else null
-    val base = if (theme == AppTheme.Dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val customSeed = AppSettings.customThemeHue?.let { hsv(it, 0.65f, 0.8f) }
+    val base = if (customSeed == null && theme == AppTheme.Dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         colorSchemeFromSeed(
-            seed = colors?.accent ?: theme.seed ?: AppTheme.Violet.seed!!,
+            seed = customSeed ?: colors?.accent ?: theme.seed ?: AppTheme.Violet.seed!!,
             dark = darkTheme || theme.amoled,
             amoled = theme.amoled
         )

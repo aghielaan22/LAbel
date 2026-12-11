@@ -136,6 +136,7 @@ test("the relay advertises chat and generates codes that it can route", async ()
   assert.equal(supported.chat, true);
   assert.equal(supported.privateSpaces, true);
   assert.equal(supported.spaceMedia, true);
+  assert.equal(supported.spaceMixtape, true);
   const created = await worker.fetch(new Request(base + "/create", {method: "POST", headers}), env);
   const {code} = await created.json();
   assert.match(code, /^[A-HJ-KM-NP-Z2-9]{6}$/);

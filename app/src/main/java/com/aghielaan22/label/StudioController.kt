@@ -52,8 +52,9 @@ object StudioController {
 
     private var socket: WebSocket? = null
     private var hostToken: String? = null
-    private data class PrivateAccess(val relayUrl: String, val relayKey: String, val recoveryKey: String)
-    private var privateAccess by mutableStateOf<PrivateAccess?>(null)
+    internal class PrivateAccess(val client: PrivateSpaceClient, val recoveryKey: String)
+    internal var privateAccess by mutableStateOf<PrivateAccess?>(null)
+        private set
     internal val isPrivateSession: Boolean get() = privateAccess != null
     private var intentionalClose = false
     private var retry = 0
@@ -321,7 +322,7 @@ object StudioController {
         client: PrivateSpaceClient,
         recoveryKey: String
     ) {
-        startSession(code, null, PrivateAccess(client.relayUrl, client.relayKey, recoveryKey), host)
+        startSession(code, null, PrivateAccess(client, recoveryKey), host)
     }
 
     private fun startSession(
@@ -350,7 +351,7 @@ object StudioController {
     private fun connect() {
         val studioCode = code ?: return
         val access = privateAccess
-        val base = (access?.relayUrl ?: baseUrl()) ?: run {
+        val base = (access?.client?.relayUrl ?: baseUrl()) ?: run {
             finish("Set up your studio server first.")
             return
         }
@@ -361,7 +362,7 @@ object StudioController {
         hostToken?.let { url += "&token=" + Uri.encode(it) }
 
         val builder = Request.Builder().url(url)
-        val key = access?.relayKey ?: serverKey
+        val key = access?.client?.relayKey ?: serverKey
         if (key.isNotBlank()) builder.header("X-Studio-Key", key)
         access?.let { builder.header("Authorization", "Bearer ${it.recoveryKey}") }
 
