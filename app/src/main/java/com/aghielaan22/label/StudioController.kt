@@ -420,6 +420,11 @@ object StudioController {
         }
     }
 
+    internal fun sendChatPresence() {
+        if (!isPrivateSession) return
+        socket?.send(JSONObject().put("t", "chat_presence").put("visible", StudioChat.readingChat).toString())
+    }
+
     private fun startLoop() {
         loopJob?.cancel()
         loopJob = scope.launch {
@@ -427,6 +432,7 @@ object StudioController {
             while (true) {
                 val chatExpired = StudioChat.tick()
                 if (tick % 8 == 0) {
+                    sendChatPresence()
                     if (chatExpired) socket?.send("""{"t":"chat_sync"}""")
                     socket?.send("""{"t":"ping","c":${System.currentTimeMillis()}}""")
                 }
@@ -541,6 +547,9 @@ object StudioController {
             put("t", if (full) "state" else "beat")
             put("index", PlayerController.currentIndex)
             put("playing", PlayerController.isPlaying)
+            if (isPrivateSession && PlayerController.isPlaying) {
+                PlayerController.currentSong?.let { put("current", listOf(it).toJsonArray().getJSONObject(0)) }
+            }
             put("pos", PlayerController.position())
             put("repeat", PlayerController.repeatMode)
             put("qh", hash)

@@ -44,6 +44,9 @@ object AppSettings {
     var themeArtwork by mutableStateOf<String?>(null)
         private set
 
+    var fillArtworkBackdrop by mutableStateOf(false)
+        private set
+
     var themeArtworkStrength by mutableStateOf(0.55f)
         private set
 
@@ -100,6 +103,7 @@ object AppSettings {
         fun setting(key: String, fallback: Float) =
             p.getFloat(key, fallback).takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: fallback
         themeArtwork = p.getString("theme_artwork", null)
+        fillArtworkBackdrop = p.getBoolean("fill_artwork_backdrop", false)
         themeArtworkStrength = setting("theme_artwork_strength", 0.55f)
         customThemeHue = p.getFloat("custom_theme_hue", -1f).takeIf { it in 0f..359f }
         glassStyle = defaults.copy(
@@ -129,6 +133,11 @@ object AppSettings {
     fun updateThemeArtwork(value: String?) {
         themeArtwork = value
         prefs?.edit()?.putString("theme_artwork", value)?.apply()
+    }
+
+    fun updateFillArtworkBackdrop(value: Boolean) {
+        fillArtworkBackdrop = value
+        prefs?.edit()?.putBoolean("fill_artwork_backdrop", value)?.apply()
     }
 
     fun updateThemeArtworkStrength(value: Float) {

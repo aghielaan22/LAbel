@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -72,12 +73,25 @@ enum class Tab(val label: String, val icon: ImageVector, val dockLabel: String =
 @Composable
 fun LAbelApp(
     openPlayerFromWidget: Boolean = false,
-    onWidgetRequestHandled: () -> Unit = {}
+    onWidgetRequestHandled: () -> Unit = {},
+    openPrivateAlert: Boolean = false,
+    onPrivateAlertHandled: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(Tab.Home) }
     var showPlayer by remember { mutableStateOf(false) }
     val tabState = rememberSaveableStateHolder()
     val search = rememberSaveable(saver = SearchTabState.Saver) { SearchTabState() }
+
+    LaunchedEffect(openPrivateAlert) {
+        if (openPrivateAlert) {
+            Navigator.clear()
+            SpaceGallery.close()
+            showPlayer = false
+            selectedTab = Tab.PrivateSpace
+            if (StudioController.isPrivateSession) StudioChat.requestChatFocus()
+            onPrivateAlertHandled()
+        }
+    }
 
     LaunchedEffect(openPlayerFromWidget) {
         if (openPlayerFromWidget) {
@@ -268,9 +282,15 @@ fun LAbelApp(
             gallery?.let { SpaceGalleryView(it) }
 
             val chatTab = if (StudioController.isPrivateSession) Tab.PrivateSpace else Tab.Studio
+            val chatVisible = selectedTab == chatTab && Navigator.current == null &&
+                !playerVisible && gallery == null && StudioChat.panelVisible
+            SideEffect { StudioChat.setChatSurfaceVisible(chatVisible) }
+            val readingChat = chatVisible && StudioController.isPrivateSession
+            LaunchedEffect(readingChat) {
+                if (readingChat) PrivateAlerts.clearChat(context)
+            }
             StudioChatBannerHost(
-                chatVisible = selectedTab == chatTab && Navigator.current == null &&
-                    !playerVisible && gallery == null && StudioChat.panelVisible,
+                chatVisible = chatVisible,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {

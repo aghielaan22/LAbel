@@ -68,10 +68,10 @@ object ListenBrainz {
 
     /** Checks a token with ListenBrainz. Returns an error message, or null on success. */
     suspend fun connect(newToken: String): String? = api.withLock {
-        val t = newToken.trim()
+        val t = cleanListenBrainzToken(newToken)
         if (t.isEmpty()) return@withLock "Paste your user token first."
-        if (!t.matches(Regex("[A-Za-z0-9]{1,256}"))) {
-            return@withLock "Paste the user token shown in ListenBrainz settings."
+        if (!t.matches(Regex("[A-Za-z0-9_-]{8,256}"))) {
+            return@withLock "Copy just the user token from ListenBrainz settings."
         }
         try {
             val startingSession = session
@@ -250,4 +250,10 @@ object ListenBrainz {
             p.edit().putString(KEY_PENDING, rest.toString()).apply()
         }
     }
+}
+
+internal fun cleanListenBrainzToken(value: String): String {
+    val stripped = value.filterNot { it.category == CharCategory.FORMAT }.trim()
+    val token = stripped.replaceFirst(Regex("""^Token\s+""", RegexOption.IGNORE_CASE), "")
+    return token.trim().trim('"', 39.toChar(), '`').trim()
 }

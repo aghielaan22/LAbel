@@ -33,6 +33,10 @@ internal data class SpaceMixtapeTrack(
     val note: String
 )
 
+internal data class SavedStudio(
+    val id: String, val title: String, val note: String, val createdAt: Long, val tracks: List<Song>
+)
+
 internal data class PairDj(val tracks: List<SpaceMixtapeTrack>, val yourTurn: Boolean)
 internal data class PairBlend(val mine: List<String>, val partner: List<String>)
 internal data class DuetTake(
@@ -94,6 +98,10 @@ internal class PrivateSpaceClient(
 
     suspend fun invite(key: String): PrivateSpace =
         requireNotNull(request(key, "/space/invite", JSONObject()).space())
+
+    suspend fun registerAlerts(key: String, device: String, token: String?): Boolean =
+        request(key, "/space/push", JSONObject().put("device", device).put("token", token ?: JSONObject.NULL))
+            .optBoolean("enabled")
 
     suspend fun listen(key: String): JSONObject = request(key, "/space/listen", JSONObject())
 
@@ -225,6 +233,26 @@ internal class PrivateSpaceClient(
                 .decodeToString()).media()
         }
 
+    suspend fun studios(key: String): List<SavedStudio> = request(key, "/space/sessions").savedStudios()
+
+    suspend fun saveStudio(key: String, code: String, title: String, note: String): SavedStudio =
+        request(key, "/space/sessions", JSONObject().put("code", code).put("title", title).put("note", note))
+            .getJSONObject("session").savedStudio()
+
+    suspend fun removeStudio(key: String, id: String): List<SavedStudio> = withContext(Dispatchers.IO) {
+        val url = (relayUrl + "/space/sessions").toHttpUrl().newBuilder().addPathSegment(id).build()
+        JSONObject(exchange(key, url.toString(), "DELETE").decodeToString()).savedStudios()
+    }
+
+    private fun JSONObject.savedStudios(): List<SavedStudio> {
+        val entries = getJSONArray("sessions")
+        return List(entries.length()) { entries.getJSONObject(it).savedStudio() }
+    }
+
+    private fun JSONObject.savedStudio() = SavedStudio(
+        getString("id"), getString("title"), getString("note"), getLong("createdAt"), parseSongs(getJSONArray("tracks"))
+    )
+
     private suspend fun request(key: String, path: String, input: JSONObject? = null): JSONObject =
         withContext(Dispatchers.IO) {
             val body = input?.toString()?.toRequestBody(jsonType)
@@ -245,7 +273,10 @@ internal class PrivateSpaceClient(
                     (error == null || error == "Private Space action not found.")
                 val missingMixtape = response.code == 404 && url.contains("/space/mixtape") &&
                     (error == null || error == "Private Space action not found.")
+                val missingSessions = response.code == 404 && url.contains("/space/sessions") &&
+                    (error == null || error == "Private Space action not found.")
                 val message = when {
+                    missingSessions -> "Deploy the 1.2.2 Studio relay to save sessions."
                     missingMixtape -> "Update your Studio relay to use Our Mixtape."
                     missingMedia -> "Deploy the Photo Wall and Recordings update to your Studio relay."
                     error != null -> error

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -150,7 +151,7 @@ internal fun SearchScreen(state: SearchTabState, modifier: Modifier = Modifier) 
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
             }
             val nothingFound = !loading && failures.isEmpty() && !result.hasResults(filter)
-            SearchResults(
+            if (filter != SearchFilter.All || SearchFilter.Songs !in result.pending) SearchResults(
                 query = trimmedQuery,
                 filter = filter,
                 songs = result.songs,
@@ -194,7 +195,8 @@ private fun SearchResults(
         }
     }
 
-    LazyColumn {
+    val listState = remember(query, filter) { LazyListState() }
+    LazyColumn(state = listState) {
         when (filter) {
             SearchFilter.All -> {
                 // If the search exactly matches an artist, that artist is the top result
@@ -202,7 +204,7 @@ private fun SearchResults(
                     ?.takeIf { it.name.equals(query.trim(), ignoreCase = true) }
                 val topSong = songs.firstOrNull() ?: videos.firstOrNull()
 
-                if (topArtist != null) {
+                if (topArtist != null && (topSong == null || songs.none { it.title.equals(query, ignoreCase = true) })) {
                     item(key = "top-header") { SectionHeader("Top result") }
                     item(key = "top") { TopArtistCard(topArtist) }
                 } else if (topSong != null) {

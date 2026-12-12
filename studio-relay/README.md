@@ -37,10 +37,10 @@ An account can belong to one space. An invite works once for a second account an
 
 Deploy the updated relay with the command above, then install the updated Android app on both phones. Existing space memberships work with the new media endpoints. The relay's `/health` response reports `"spaceMedia":true` after the media update is live.
 
-- In **Space → Photo wall**, add up to five photos total. Either member can rearrange the wall, choose its cover, or remove a photo. Photos are resized and saved as JPEG.
+- In **Space → Photo wall**, add up to seven photos total. Either member can rearrange the wall, choose its cover, or remove a photo. Photos are resized and saved as JPEG.
 - In **Space → Voice recordings**, tap **Record voice** to record a standalone voice note or take.
 - To sing along, start a song, open **Now Playing → Lyrics**, and tap **Record voice**. Headphones help keep music out of the microphone. Use **Stop recording**, **Preview**, and **Save to Space**. This records microphone input.
-- Either member can play, download, or remove a shared take. A space holds up to three recordings. The app records up to 90 seconds per take and saves an M4A file. Uploaded files are capped at 1 MiB each.
+- Either member can play, download, or remove a shared take. A space holds up to five recordings. The app records up to 90 seconds per take and saves an M4A file. Uploaded files are capped at 1 MiB each.
 - After changing media on one phone, tap **Refresh shared media** on the other. Photos and recordings stay in the space when a listening session ends.
 
 ## Our Mixtape
@@ -61,3 +61,13 @@ Run the relay unit tests from the repository root with Node.js 24 or later.
 ```sh
 node --test studio-relay/*.test.mjs
 ```
+
+
+## Private Space alerts
+
+For real Android push notifications, configure the Firebase Android app and the Worker service-account secret in the [publishing guide](../docs/publishing.md#enable-private-space-push). When a private room is opened, the relay alerts the other member. When a private Studio chat message arrives, it alerts the partner unless the partner is viewing that chat. Notifications use generic text and never include the message body. Anyone using a build without Firebase can continue using the existing in-app banners.
+
+
+## Saved Studio Sessions
+
+Both partners can save an active private Studio and replay it after the room ends. The relay records the last 60 track starts in listening order from the host’s playback updates. Saving the same room updates its saved session. Each space can keep up to 20 saved sessions.

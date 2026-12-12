@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/aghielaan22/LAbel/releases/latest"><img alt="Download the latest APK" src="https://img.shields.io/badge/Download-Android_APK-7C4DFF?style=flat-square"></a>
-  <a href="https://github.com/aghielaan22/LAbel/releases/tag/v1.2.0"><img alt="Release v1.2.0" src="https://img.shields.io/badge/Release-v1.2.0-A78BFA?style=flat-square"></a>
+  <a href="https://github.com/aghielaan22/LAbel/releases/tag/v1.2.2"><img alt="Latest APK v1.2.2" src="https://img.shields.io/badge/APK-v1.2.2-A78BFA?style=flat-square"></a>
   <img alt="Android 8.0 and newer" src="https://img.shields.io/badge/Android-8.0%2B-34A853?style=flat-square">
 </p>
 
@@ -33,7 +33,7 @@
 
 | | What you can do |
 | --- | --- |
-| **Discover** | Search songs, artists, albums, and videos. Browse mood-based Home shelves, revisit recent searches, and tune a personalized station from Familiar to Adventurous. |
+| **Discover** | Search songs, artists, albums, and videos. Find playable mood mixes and a dedicated Indie discovery shelf on Home. Start a station from the full-width Home card. |
 | **Listen** | Keep music playing in the background, manage and reorder your queue, set a sleep timer, save a timestamp and note with Song Moments, or tune the sound with 16 EQ presets. |
 | **Make it yours** | Choose cover, vinyl, or sleeve artwork. Choose a new launcher icon in **Settings → Appearance → App icon**, browse public-domain museum artwork for your backdrop, or adjust album-art colors and Liquid Glass. |
 | **Follow the lyrics** | Read timed lines, tap a line to jump to it, or show a Latin-letter reading for supported lyrics. Share a song, selected lyrics, or a Year in Review as an image. |
@@ -41,11 +41,11 @@
 | **Play from anywhere on your phone** | Use the notification, lock-screen controls, home-screen widget, or Quick Settings tile. Fully cached tracks can play again offline. |
 | **Choose a lighter experience** | Turn on **Battery Saver** to simplify visuals and pause next-track prefetching. |
 | **Listen together** | Host or join a synced session and chat with text, emoji, stickers, and in-app banners using the [Studio relay](studio-relay/README.md). |
-| **Share a Private Space** | Pair two accounts, keep Our Mixtape, alternate song picks in Take Turns DJ, opt into a weekly Blend for Two, and exchange aligned vocal replies in Duet Takes. |
+| **Share a Private Space** | Pair two accounts, save seven photos and five voice recordings, keep Our Mixtape, save private Studio sessions, alternate DJ picks, and exchange vocal replies. Builds configured for Firebase can notify you about incoming private Studio chat and listening invitations. |
 
 ## Launcher icons
 
-Keep the original or choose **Retro Vinyl**, **Pixel Beat**, **Painted Night**, **Bauhaus**, **Neon Pulse**, **Chrome Groove**, or **Ink & Sun** in **Settings → Appearance → App icon**. Android launchers can take a moment to pick up a new icon. If a pinned Home shortcut stops opening after a switch, add LAbel to Home again from the app drawer.
+Keep the original or choose **Pixel Beat**, **Painted Night**, **Test Press**, **Cut & Paste**, **Acid Dial**, **After Hours**, **Risograph**, **Ghost Press**, or **Doodle Lab** in **Settings → Appearance → App icon**. Android launchers can take a moment to pick up a new icon. If a pinned Home shortcut stops opening after a switch, add LAbel to Home again from the app drawer.
 
 ## SHAMBO playback
 
@@ -53,13 +53,13 @@ In [SHAMBO](https://github.com/aghielaan22/shambo), add the built-in **LAbel** c
 
 ## Install
 
-1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. For v1.2.0, the file is `LAbel-1.2.0.apk`.
+1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. Download `LAbel-1.2.2.apk` from the **v1.2.2** release assets.
 2. Open the APK on your phone. If Android prompts you, allow the browser or file manager you used to install apps from that source.
 3. Open LAbel and search for a song.
 
 **Requirements.** Android 8.0 or newer. Search and uncached streaming need an internet connection. Romanization requires Android 10 or newer and covers Hangul, Greek, Cyrillic, and Japanese kana on lines without kanji. Hardware-accelerated glass refraction is available on supported Android 13 and newer devices.
 
-**Updating.** Go to **Settings → Updates → Check for updates**. Install the new APK over an earlier build signed with the same key. If you’re switching from a differently signed build, export your library from **Settings → Backup → Export library** before uninstalling it. The export covers likes, playlists, and selected settings. Install the release APK, then choose **Restore from backup**.
+**Updating.** Check **Settings → Updates** or download the signed APK from GitHub Releases. Install it over an earlier build signed with the same key. If you’re switching from a differently signed build, export your library first from **Settings → Backup → Export library**.
 
 ## Build from source
 
@@ -98,6 +98,7 @@ LAbel stores your library and listening history on your device. The app contacts
 | Your Studio relay | Room membership, playback synchronization, up to 24 hours of Studio chat history, and optional Private Space content including photos, playlist picks, shared artists, and recordings |
 | ListenBrainz | Optional scrobbling when you connect an account |
 | Art Institute of Chicago | Optional public-domain artwork browsing and backdrop images |
+| Firebase Cloud Messaging | Optional device delivery for Private Space alerts. Push payloads contain an alert type and device identifier. |
 
 Crash reports are saved locally. Review a report before sharing it publicly.
 

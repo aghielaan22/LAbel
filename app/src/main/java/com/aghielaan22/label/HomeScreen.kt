@@ -26,6 +26,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -105,7 +106,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 }
             }
 
-            item(key = "station") { StationButton() }
+            item(key = "station") {
+                StationButton(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
+            }
 
             if (HomeRepository.mood == HomeMood.All && HistoryRepository.recentSongs.isNotEmpty()) {
                 item(key = "recent") {
@@ -114,7 +117,8 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             }
 
             items(HomeRepository.sections, key = { it.title }) { section ->
-                SongShelf(section.title, section.songs, Modifier.animateItem())
+                val isLeadMoodShelf = HomeRepository.mood != HomeMood.All && section.title == HomeRepository.mood.shelf
+                SongShelf(section.title, section.songs, Modifier.animateItem(), section.detail, showPlay = isLeadMoodShelf)
             }
 
             if (HomeRepository.isLoading && HomeRepository.sections.isEmpty()) {
@@ -140,15 +144,24 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SongShelf(title: String, songs: List<Song>, modifier: Modifier = Modifier) {
+fun SongShelf(
+    title: String, songs: List<Song>, modifier: Modifier = Modifier, detail: String? = null, showPlay: Boolean = false
+) {
     Column(modifier = modifier.padding(top = 24.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (detail == null) 12.dp else 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (showPlay && songs.isNotEmpty()) {
+                TextButton(onClick = { PlayerController.playDiscoveryQueue(songs, 0) }) { Text("Play mix") }
+            }
+        }
+        detail?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)

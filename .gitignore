@@ -20,3 +20,6 @@ local.properties
 /studio-relay/.dev.vars*
 /studio-relay/.env*
 /studio-relay/.wrangler/
+
+# Local Firebase project configuration
+/app/google-services.json

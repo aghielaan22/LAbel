@@ -31,13 +31,15 @@ import androidx.compose.ui.unit.dp
 
 private enum class LauncherIcon(val label: String, val preview: Int) {
     Original("Original", R.drawable.ic_label_launcher_foreground),
-    Retro("Retro Vinyl", R.drawable.launcher_retro_art),
     Pixel("Pixel Beat", R.drawable.launcher_pixel_art),
     Impressionist("Painted Night", R.drawable.launcher_impressionist_art),
-    Bauhaus("Bauhaus", R.drawable.launcher_bauhaus_art),
-    Neon("Neon Pulse", R.drawable.launcher_neon_art),
-    Chrome("Chrome Groove", R.drawable.launcher_chrome_art),
-    Ink("Ink & Sun", R.drawable.launcher_ink_art);
+    Retro("Test Press", R.drawable.launcher_retro_art),
+    Bauhaus("Cut & Paste", R.drawable.launcher_bauhaus_art),
+    Neon("Acid Dial", R.drawable.launcher_neon_art),
+    AfterHours("After Hours", R.drawable.launcher_afterhours_art),
+    Ink("Risograph", R.drawable.launcher_ink_art),
+    Chrome("Ghost Press", R.drawable.launcher_chrome_art),
+    Doodle("Doodle Lab", R.drawable.launcher_doodle_art);
 
     fun component(context: Context) = ComponentName(context, "${MainActivity::class.java.name.substringBeforeLast('.')}.Launcher$name")
 }

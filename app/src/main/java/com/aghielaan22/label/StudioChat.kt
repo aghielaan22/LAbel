@@ -50,10 +50,26 @@ internal object StudioChat {
         private set
     var panelVisible by mutableStateOf(false)
     private var foreground = false
+    private var chatSurfaceVisible = false
+    @Volatile var readingChat = false
+        private set
 
     fun setForeground(value: Boolean) {
         foreground = value
         if (!value) dismissBanner()
+        updateReadingState()
+    }
+
+    fun setChatSurfaceVisible(value: Boolean) {
+        chatSurfaceVisible = value
+        updateReadingState()
+    }
+
+    private fun updateReadingState() {
+        val next = foreground && chatSurfaceVisible
+        if (readingChat == next) return
+        readingChat = next
+        StudioController.sendChatPresence()
     }
 
     fun dismissBanner() { banner = null }

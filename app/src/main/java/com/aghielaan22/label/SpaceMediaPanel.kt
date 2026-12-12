@@ -118,7 +118,7 @@ internal fun SpaceMediaPanel(client: PrivateSpaceClient, account: String) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (items != null) {
                 val photos = items.photos
-                Text("${photos.size}/5 photos", style = MaterialTheme.typography.labelMedium)
+                Text("${photos.size}/7 photos", style = MaterialTheme.typography.labelMedium)
                 photos.firstOrNull { it.id == items.cover }?.let { cover ->
                     SpacePhoto(client, account, cover, "Cover photo",
                         Modifier.fillMaxWidth().height(170.dp).clickable { SpaceGallery.open(client, account, photos, cover.id) })
@@ -152,7 +152,7 @@ internal fun SpaceMediaPanel(client: PrivateSpaceClient, account: String) {
                         }
                     }
                 }
-                OutlinedButton(enabled = !busy && photos.size < 5, onClick = {
+                OutlinedButton(enabled = !busy && photos.size < 7, onClick = {
                     photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) { Text("Add photo") }
             }
@@ -161,7 +161,7 @@ internal fun SpaceMediaPanel(client: PrivateSpaceClient, account: String) {
 
     if (items != null) SettingsGroup("Voice recordings") {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${items.voices.size}/3 recordings", style = MaterialTheme.typography.labelMedium)
+            Text("${items.voices.size}/5 recordings", style = MaterialTheme.typography.labelMedium)
             items.voices.forEach { voice ->
                 Text(voice.title, style = MaterialTheme.typography.titleSmall)
                 Row {
@@ -181,7 +181,7 @@ internal fun SpaceMediaPanel(client: PrivateSpaceClient, account: String) {
                     TextButton(enabled = !busy, onClick = { pendingDelete = voice }) { Text("Remove") }
                 }
             }
-            if (items.voices.size < 3) {
+            if (items.voices.size < 5) {
                 SpaceVoiceControls(
                     canSave = !busy,
                     title = "Voice recording",

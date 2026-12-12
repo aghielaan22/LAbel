@@ -77,6 +77,7 @@ internal fun PrivateSpaceScreen(modifier: Modifier = Modifier) {
                 ActiveStudio()
                 StudioController.privateAccess?.let { access ->
                     key(access) {
+                        SavedStudiosPanel(access.client, access.recoveryKey, StudioController.code)
                         SpaceMixtapePanel(access.client, access.recoveryKey)
                         SpaceMediaPanel(access.client, access.recoveryKey)
                     }

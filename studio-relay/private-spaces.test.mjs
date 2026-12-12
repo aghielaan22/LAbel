@@ -36,6 +36,7 @@ function state() {
   return {
     storage,
     sockets,
+    waitUntil(promise) { promise.catch(() => {}); },
     blockConcurrencyWhile: serial,
     getWebSockets: () => sockets,
     acceptWebSocket(socket) { sockets.push(socket); },
@@ -215,12 +216,12 @@ test("upload sizes, formats and shared quotas are enforced", async () => {
   assert.equal((await upload(env, owner, "photo", new Uint8Array(1024 * 1024 + 1))).status, 413);
   assert.equal((await upload(env, owner, "photo", m4a)).status, 415);
 
-  const uploads = await Promise.all(Array.from({length: 6}, (_, i) =>
+  const uploads = await Promise.all(Array.from({length: 8}, (_, i) =>
     upload(env, i % 2 ? owner : partner, "photo", jpeg)
   ));
-  assert.equal(uploads.filter(response => response.status === 201).length, 5);
+  assert.equal(uploads.filter(response => response.status === 201).length, 7);
   assert.equal(uploads.filter(response => response.status === 409).length, 1);
-  for (let i = 0; i < 3; i++) assert.equal((await upload(env, partner, "voice", m4a)).status, 201);
+  for (let i = 0; i < 5; i++) assert.equal((await upload(env, partner, "voice", m4a)).status, 201);
   assert.equal((await upload(env, owner, "voice", m4a)).status, 409);
 });
 
@@ -389,4 +390,54 @@ test("duet replies reference the same song and only the recording owner can dele
   const removed = await deleteTake(owner, original.id);
   assert.deepEqual((await removed.json()).takes.map(take => [take.id, take.replyTo]), [[reply.id, null]]);
   assert.equal((await call(env, path + "/" + original.id, partner)).status, 404);
+});
+
+test("saved sessions use host playback order, are shared with the pair, and outlive the room", async () => {
+  const env = environment();
+  await createPair(env);
+  const {code} = await (await call(env, "/space/listen", owner, {})).json();
+  const {room, ctx} = env.ROOMS.get(code);
+  const socket = host => ({
+    readyState: 1,
+    attachment: {host},
+    deserializeAttachment() { return this.attachment; },
+    serializeAttachment(profile) { this.attachment = profile; },
+    send() {},
+    close() { this.readyState = 3; }
+  });
+  const host = socket(true);
+  const guest = socket(false);
+  ctx.sockets.push(host, guest);
+  const post = (sender, payload) => room.webSocketMessage(sender, JSON.stringify(payload));
+  const song = (video, title) => ({id: "https://music.youtube.com/watch?v=" + video, title, artist: "Band"});
+  const a = song("OZRYzH0Q0pU", "First");
+  const b = song("ZAn3JdtSrnY", "Second");
+  const unplayed = song("RnatkV_92Bw", "Never played");
+  const path = "/space/sessions";
+  assert.equal((await call(env, path, owner, {code, title: "Empty room"})).status, 409);
+  assert.equal((await call(env, path, other)).status, 403);
+  assert.equal((await call(env, "/played?session=spoof", partner)).status, 404);
+  await post(guest, {t: "state", playing: true, current: unplayed});
+  await post(host, {t: "state", playing: true, index: 0, qh: 1, queue: [a, b, unplayed]});
+  await post(host, {t: "beat", playing: true, index: 0, qh: 1});
+  await post(host, {t: "beat", playing: false, index: 2, qh: 1});
+  await post(host, {t: "beat", playing: true, index: 1, qh: 1});
+  await post(host, {t: "beat", playing: true, qh: 2, current: a});
+  assert.equal((await call(env, path, owner, {code: "WRONG", title: "Wrong room"})).status, 409);
+  const first = await (await call(env, path, partner, {code, title: "Night mix", note: "In order"})).json();
+  assert.deepEqual(first.session.tracks.map(track => track.title), ["First", "Second", "First"]);
+  assert.equal(first.session.tracks[0].id, "https://www.youtube.com/watch?v=OZRYzH0Q0pU");
+  await call(env, path, owner, {code, title: "New title"});
+  await post(host, {t: "end"});
+  const result = await (await call(env, path, owner)).json();
+  assert.equal(result.sessions.length, 1);
+  assert.equal(result.sessions[0].id, first.session.id);
+  assert.equal(result.sessions[0].title, "New title");
+  assert.equal(result.sessions[0].tracks.length, 3);
+
+  const remove = key => worker.fetch(new Request(root + path + "/" + first.session.id, {
+    method: "DELETE", headers: {Authorization: "Bearer " + key}
+  }), env);
+  assert.equal((await remove(other)).status, 403);
+  assert.deepEqual(await (await remove(partner)).json(), {sessions: []});
 });

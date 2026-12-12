@@ -26,9 +26,10 @@ import androidx.core.view.WindowCompat
 
 class MainActivity : ComponentActivity() {
     private var openPlayerFromWidget by mutableStateOf(false)
+    private var openPrivateAlert by mutableStateOf(false)
 
     private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { PrivateAlerts.sync(this) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState?.getBoolean("widget_player_pending") == true) openPlayerFromWidget = true
@@ -70,7 +71,9 @@ class MainActivity : ComponentActivity() {
             LAbelAppTheme(darkTheme = dark) {
                 LAbelApp(
                     openPlayerFromWidget = openPlayerFromWidget,
-                    onWidgetRequestHandled = { openPlayerFromWidget = false }
+                    onWidgetRequestHandled = { openPlayerFromWidget = false },
+                    openPrivateAlert = openPrivateAlert,
+                    onPrivateAlertHandled = { openPrivateAlert = false }
                 )
             }
         }
@@ -86,7 +89,15 @@ class MainActivity : ComponentActivity() {
         if (intent.action == NowPlayingWidget.OPEN_PLAYER) {
             openPlayerFromWidget = true
             intent.action = null
+        } else if (intent.action == PrivateAlerts.OPEN_SPACE) {
+            openPrivateAlert = true
+            intent.action = null
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        PrivateAlerts.sync(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

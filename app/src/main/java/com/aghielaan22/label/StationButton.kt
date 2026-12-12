@@ -1,9 +1,25 @@
 package com.aghielaan22.label
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun StationButton() {
+internal fun StationButton(modifier: Modifier = Modifier) {
     val seed = PlayerController.currentSong ?: HistoryRepository.recentSongs.firstOrNull()
         ?: LibraryRepository.likedSongs.firstOrNull()
         ?: HomeRepository.sections.firstOrNull()?.songs?.firstOrNull()
@@ -28,10 +44,25 @@ internal fun StationButton() {
     var discovery by remember { mutableStateOf(0.45f) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    OutlinedButton(
-        onClick = { source = seed; message = null },
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-    ) { Text("Make a Station") }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(Brush.horizontalGradient(listOf(colors.primaryContainer, colors.surfaceContainerHigh)))
+            .clickable { source = seed; message = null }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(colors.primary), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Radio, contentDescription = null, tint = colors.onPrimary)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Make a Station", style = MaterialTheme.typography.titleMedium, color = colors.onPrimaryContainer)
+            Text("Start with ${seed.title}", style = MaterialTheme.typography.bodySmall,
+                color = colors.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = colors.onPrimaryContainer)
+    }
     val selected = source ?: return
     AlertDialog(
         onDismissRequest = { if (!loading) source = null },

@@ -1,3 +1,5 @@
+import {savedSessions} from "./space-sessions.mjs";
+import {notifySpacePartner, pushConfigured, registerPush} from "./space-push.mjs";
 import {readBoundedBody} from "./request-body.mjs";
 import {spacePair} from "./space-pair.mjs";
 import {spaceMedia} from "./space-media.mjs";
@@ -26,13 +28,36 @@ export class PrivateSpaces {
   constructor(state, env) {
     this.state = state;
     this.rooms = env.ROOMS;
+    this.env = env;
   }
 
   async fetch(request) {
-    const user = request.headers.get("X-Label-Account");
-    if (!keyPattern.test(user ?? "")) return spaceError(401, "Sign in to Private Space.");
     const path = new URL(request.url).pathname;
     const storage = this.state.storage;
+    // Only StudioRoom can call this internal endpoint via its Durable Object binding.
+    if (path === "/_notify-private" && request.method === "POST") {
+      const {sender, recipient, session} = await request.json();
+      const space = await this.find(storage, sender);
+      if (space?.session?.id === session && space.partner &&
+          recipient === (space.owner === sender ? space.partner : space.owner)) {
+        await notifySpacePartner(storage, this.env, recipient, "chat");
+      }
+      return new Response(null, {status: 204});
+    }
+    const user = request.headers.get("X-Label-Account");
+    if (!keyPattern.test(user ?? "")) return spaceError(401, "Sign in to Private Space.");
+    if (path === "/space/push" && request.method === "POST") {
+      const body = await readBoundedBody(request, 8192).catch(() => null);
+      let data = null;
+      if (body) {
+        try {
+          data = JSON.parse(new TextDecoder().decode(body));
+        } catch {
+          return spaceError(400, "Invalid notification registration.");
+        }
+      }
+      return registerPush(storage, user, data, pushConfigured(this.env));
+    }
     if (path === "/space" && request.method === "GET") {
       return json({space: this.view(await this.find(storage, user), user)});
     }
@@ -44,6 +69,9 @@ export class PrivateSpaces {
     if (path === "/space/mixtape" || path.startsWith("/space/mixtape/")) {
       return this.mixtape(request, storage, user, path);
     }
+    if (path === "/space/sessions" || path.startsWith("/space/sessions/")) {
+      return savedSessions(request, path, storage, await this.find(storage, user), this.rooms);
+    }
     if (path.startsWith("/space/pair/")) {
       const space = await this.find(storage, user);
       if (!space?.partner) return spaceError(403, "Pair with your partner first.");
@@ -51,13 +79,17 @@ export class PrivateSpaces {
     }
     if (request.method !== "POST") return spaceError(404, "Private Space action not found.");
     if (path === "/space/listen") {
-      return this.state.blockConcurrencyWhile(async () => {
+      const result = await this.state.blockConcurrencyWhile(async () => {
         try {
           return await this.listen(user);
         } catch {
-          return spaceError(503, "Couldn't open your private Studio. Try again.");
+          return {response: spaceError(503, "Couldn't open your private Studio. Try again.")};
         }
       });
+      if (result.notify) this.state.waitUntil(
+        notifySpacePartner(storage, this.env, result.notify, "listen").catch(() => {})
+      );
+      return result.response;
     }
 
     const input = await request.json().catch(() => null);
@@ -169,14 +201,14 @@ export class PrivateSpaces {
   async listen(user) {
     const storage = this.state.storage;
     const space = await this.find(storage, user);
-    if (!space?.partner) return spaceError(409, "Join your partner before starting a private Studio.");
+    if (!space?.partner) return {response: spaceError(409, "Join your partner before starting a private Studio.")};
     if (space.session) {
       const room = this.rooms.get(this.rooms.idFromName(space.session.code));
       const response = await room.fetch(new Request(
         "https://studio.internal/status?session=" + space.session.id
       ));
-      if (response.ok) return json({code: space.session.code, isHost: space.session.host === user});
-      if (response.status !== 404) return spaceError(503, "Couldn't check your private Studio. Try again.");
+      if (response.ok) return {response: json({code: space.session.code, isHost: space.session.host === user})};
+      if (response.status !== 404) return {response: spaceError(503, "Couldn't check your private Studio. Try again.")};
     }
 
     const id = crypto.randomUUID();
@@ -185,11 +217,11 @@ export class PrivateSpaces {
       host: user,
       members: [space.owner, space.partner]
     });
-    if (!response.ok) return spaceError(503, "Couldn't open your private Studio. Try again.");
+    if (!response.ok) return {response: spaceError(503, "Couldn't open your private Studio. Try again.")};
     const {code} = await response.json();
     space.session = {id, code, host: user};
     await storage.put("space:" + space.id, space);
-    return json({code, isHost: true});
+    return {response: json({code, isHost: true}), notify: space.owner === user ? space.partner : space.owner};
   }
 }
 

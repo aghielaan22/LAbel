@@ -68,9 +68,13 @@ fun ScrobbleSettings() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(onClick = {
-                    runCatching { browser.openUri("https://listenbrainz.org/login/") }
+                    runCatching { browser.openUri("https://listenbrainz.org/login/musicbrainz/?login_hint=login&next=%2Fsettings%2F") }
                         .onFailure { message = "Couldn't open the sign-in page." }
-                }) { Text("Sign in or create an account") }
+                }) { Text("Sign in to ListenBrainz") }
+                TextButton(onClick = {
+                    runCatching { browser.openUri("https://listenbrainz.org/login/musicbrainz/?login_hint=register&next=%2Fsettings%2F") }
+                        .onFailure { message = "Couldn't open MusicBrainz registration." }
+                }) { Text("Create a MusicBrainz account") }
                 Row {
                     TextButton(onClick = {
                         runCatching { browser.openUri("https://listenbrainz.org/settings/") }
@@ -80,18 +84,18 @@ fun ScrobbleSettings() {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         val clip = clipboard?.primaryClip
                         val pasted = if (clip != null && clip.itemCount > 0) {
-                            clip.getItemAt(0).text?.toString()?.trim().orEmpty()
+                            cleanListenBrainzToken(clip.getItemAt(0).text?.toString().orEmpty())
                         } else ""
                         if (pasted.isEmpty()) message = "Copy your ListenBrainz token first."
                         else {
-                            tokenInput = pasted
+                            tokenInput = pasted.take(256)
                             message = null
                         }
                     }) { Text("Paste token") }
                 }
                 OutlinedTextField(
                     value = tokenInput,
-                    onValueChange = { tokenInput = it.take(256) },
+                    onValueChange = { tokenInput = it.take(512); message = null },
                     label = { Text("User token") },
                     singleLine = true,
                     enabled = !busy,

@@ -45,6 +45,7 @@ internal fun PrivateSpacePanel() {
 
 @Composable
 private fun PrivateSpaceContent(client: PrivateSpaceClient) {
+    val app = LocalContext.current.applicationContext
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var initializing by remember { mutableStateOf(true) }
@@ -82,6 +83,10 @@ private fun PrivateSpaceContent(client: PrivateSpaceClient) {
             space = recoveryKey?.let { client.load(it) }
         }
         initializing = false
+    }
+
+    LaunchedEffect(client, recoveryKey, space?.hasPartner) {
+        if (recoveryKey != null && space?.hasPartner == true) PrivateAlerts.sync(app)
     }
 
     SettingsGroup("Private Space for Two") {
@@ -202,6 +207,7 @@ private fun PrivateSpaceContent(client: PrivateSpaceClient) {
     if (mediaKey != null && space != null) {
         key(client, mediaKey) {
             if (space?.hasPartner == true) {
+                SavedStudiosPanel(client, mediaKey)
                 SpaceMixtapePanel(client, mediaKey)
                 SpacePairPanel(client, mediaKey)
             }
@@ -233,6 +239,7 @@ private fun PrivateSpaceContent(client: PrivateSpaceClient) {
                 TextButton(onClick = {
                     confirmSignOut = false
                     launchAction {
+                        recoveryKey?.let { PrivateAlerts.unregister(app, client, it) }
                         client.forgetKey()
                         space = null
                         recoveryKey = null

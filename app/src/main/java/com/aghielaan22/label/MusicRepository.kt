@@ -11,6 +11,7 @@ import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQu
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
 import android.util.LruCache
 import kotlin.math.abs
 import android.net.Uri
@@ -28,6 +29,37 @@ object MusicRepository {
     fun searchSongs(query: String): List<Song> =
         searchStreams(query, YoutubeSearchQueryHandlerFactory.MUSIC_SONGS)
             .also(PlaylistArtwork::rememberSearchCovers)
+
+    /** Resolve discovery queries to individual recordings with a regular YouTube fallback. */
+    internal fun searchDiscoverySongs(query: String, creditedArtist: String? = null): List<Song> {
+        fun load(filters: List<String>) = searchItems(query, filters)
+            .filterIsInstance<StreamInfoItem>()
+            .filter { it.streamType == StreamType.VIDEO_STREAM || it.streamType == StreamType.AUDIO_STREAM }
+            .filter { it.duration in 75L..780L }
+            .mapNotNull { item ->
+                val id = YouTubeArtworkKey.fromUrl(item.url) ?: return@mapNotNull null
+                val song = toSong(item).copy(id = "https://www.youtube.com/watch?v=$id")
+                song.takeIf { creditedArtist == null || creditedTo(it.artist, creditedArtist) }
+            }
+        val songs = extractorFallback { load(listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS)) }
+        if (songs.size >= 5) return uniqueSuggestions(songs)
+        val videos = extractorFallback { load(emptyList()) }
+        return uniqueSuggestions(songs + videos)
+    }
+
+    private fun creditedTo(credit: String, artist: String): Boolean {
+        val normalized = credit.trim().removeSuffix(" - Topic")
+        return normalized.equals(artist, ignoreCase = true) ||
+            primaryArtistName(credit).equals(artist, ignoreCase = true)
+    }
+
+    private inline fun extractorFallback(block: () -> List<Song>): List<Song> = try {
+        block()
+    } catch (e: InterruptedException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     fun searchVideos(query: String): List<Song> =
         searchStreams(query, YoutubeSearchQueryHandlerFactory.MUSIC_VIDEOS)
@@ -141,9 +173,11 @@ object MusicRepository {
     }
     // ---- Helpers ----
 
-    private fun searchItems(query: String, filter: String): List<InfoItem> {
+    private fun searchItems(query: String, filter: String): List<InfoItem> = searchItems(query, listOf(filter))
+
+    private fun searchItems(query: String, filters: List<String>): List<InfoItem> {
         val service = ServiceList.YouTube
-        val handler = service.searchQHFactory.fromQuery(query, listOf(filter), "")
+        val handler = service.searchQHFactory.fromQuery(query, filters, "")
         return SearchInfo.getInfo(service, handler).relatedItems
     }
 

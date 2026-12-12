@@ -2,8 +2,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="label_scrobble.xml" />
+        <exclude domain="sharedpref" path="label_private_push.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="label_scrobble.xml" />
+        <exclude domain="sharedpref" path="label_private_push.xml" />
     </device-transfer>
 </data-extraction-rules>

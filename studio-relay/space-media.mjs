@@ -1,7 +1,7 @@
 import {readBoundedBody} from "./request-body.mjs";
 
 const maxBytes = 1024 * 1024;
-const limits = {photo: 5, voice: 3};
+const limits = {photo: 7, voice: 5};
 const types = {photo: "image/jpeg", voice: "audio/mp4"};
 const noStore = {"Cache-Control": "no-store"};
 
@@ -61,7 +61,7 @@ export async function spaceMedia(request, storage, spaceId) {
       const index = await loadIndex(tx, key);
       const group = kind === "photo" ? index.photos : index.voices;
       if (group.length >= limits[kind]) {
-        return error(409, kind === "photo" ? "This space already has five photos." : "This space already has three recordings.");
+        return error(409, kind === "photo" ? "This space already has seven photos." : "This space already has five recordings.");
       }
       const id = crypto.randomUUID();
       group.push({id, title: suppliedTitle || (kind === "photo" ? "Photo" : "Voice recording")});
