@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YouTube player</title>
+<style>
+html,body,#player{background:#000;width:100%;height:100%;margin:0;padding:0;border:0;overflow:hidden}
+iframe{border:0}
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script>
+let player;
+let ready = false;
+let played = false;
+let error = 0;
+let state = -1;
+function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+        width: '100%',
+        height: '100%',
+        videoId: '__VIDEO_ID__',
+        playerVars: {
+            origin: location.origin,
+            start: __START_SECONDS__,
+            playsinline: 1
+        },
+        events: {
+            onReady: function () { ready = true; },
+            onStateChange: function (event) {
+                state = event.data;
+                if (state === 1) played = true;
+            },
+            onError: function (event) { error = event.data; }
+        }
+    });
+}
+function labelWatchStatus() {
+    return {
+        ready: ready, error: error, played: played, state: state,
+        seconds: ready ? Math.floor(player.getCurrentTime() || 0) : 0
+    };
+}
+</script>
+<script src="https://www.youtube.com/iframe_api" async></script>
+</body>
+</html>

@@ -69,7 +69,8 @@ fun NowPlayingContent(
     pane: PlayerPane,
     onPaneChange: (PlayerPane) -> Unit,
     onClose: () -> Unit,
-    visible: Boolean = true
+    visible: Boolean = true,
+    onWatch: ((Song) -> Unit)? = null
 ) {
     BackHandler(enabled = visible, onBack = onClose)
 
@@ -82,7 +83,10 @@ fun NowPlayingContent(
         ShareCardEditor(track, excerpt, onDismiss = { lyricCard = null })
     }
     if (songMenuOpen && song != null) {
-        SongOptionsSheet(song, onDismiss = { songMenuOpen = false }, showArtworkStyle = true)
+        SongOptionsSheet(
+            song, onDismiss = { songMenuOpen = false }, showArtworkStyle = true,
+            onWatch = onWatch?.let { watch -> { watch(song) } }
+        )
     }
     if (optionsOpen) {
         PlaybackOptionsSheet(onDismiss = { optionsOpen = false })

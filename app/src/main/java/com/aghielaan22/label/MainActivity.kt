@@ -23,9 +23,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.ViewModelProvider
 
 class MainActivity : ComponentActivity() {
     private var openPlayerFromWidget by mutableStateOf(false)
+    private var sharedWatchLink by mutableStateOf<String?>(null)
     private var openPrivateAlert by mutableStateOf(false)
 
     private val notificationPermission =
@@ -33,7 +35,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState?.getBoolean("widget_player_pending") == true) openPlayerFromWidget = true
-        handleWidgetIntent(intent)
+        sharedWatchLink = savedInstanceState?.getString("watch_link_pending")
+        handleLaunchIntent(intent)
         CrashReporter.install(this)
         enableEdgeToEdge()
         LibraryRepository.init(this)
@@ -52,6 +55,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        val watch = ViewModelProvider(this)[WatchViewModel::class.java].watch
         setContent {
             val theme = AppSettings.appTheme
             val dark = theme.amoled || when (AppSettings.themeMode) {
@@ -70,10 +74,13 @@ class MainActivity : ComponentActivity() {
 
             LAbelAppTheme(darkTheme = dark) {
                 LAbelApp(
+                    watch = watch,
                     openPlayerFromWidget = openPlayerFromWidget,
                     onWidgetRequestHandled = { openPlayerFromWidget = false },
                     openPrivateAlert = openPrivateAlert,
-                    onPrivateAlertHandled = { openPrivateAlert = false }
+                    onPrivateAlertHandled = { openPrivateAlert = false },
+                    sharedWatchLink = sharedWatchLink,
+                    onSharedWatchLinkHandled = { sharedWatchLink = null }
                 )
             }
         }
@@ -82,15 +89,19 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleWidgetIntent(intent)
+        handleLaunchIntent(intent)
     }
 
-    private fun handleWidgetIntent(intent: Intent) {
+    private fun handleLaunchIntent(intent: Intent) {
         if (intent.action == NowPlayingWidget.OPEN_PLAYER) {
             openPlayerFromWidget = true
             intent.action = null
         } else if (intent.action == PrivateAlerts.OPEN_SPACE) {
             openPrivateAlert = true
+            intent.action = null
+        } else if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val text = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
+            if (text != null && watchLink(text) != null) sharedWatchLink = text
             intent.action = null
         }
     }
@@ -102,6 +113,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("widget_player_pending", openPlayerFromWidget)
+        outState.putString("watch_link_pending", sharedWatchLink)
         super.onSaveInstanceState(outState)
     }
 

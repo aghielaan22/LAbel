@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,7 +45,6 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.SkipNext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +52,8 @@ fun SongOptionsSheet(
     song: Song,
     onDismiss: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
-    showArtworkStyle: Boolean = false
+    showArtworkStyle: Boolean = false,
+    onWatch: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
@@ -122,6 +123,12 @@ fun SongOptionsSheet(
 
             }
 
+            if (onWatch != null && watchLink(song.id) is WatchLink.Video) {
+                SheetAction("Watch video", Icons.Default.SmartDisplay) {
+                    onDismiss()
+                    onWatch()
+                }
+            }
             SheetAction("Song Moments", Icons.Default.Repeat) { momentsOpen = true }
             SheetAction("Play next", Icons.Default.SkipNext) {
                 closeAfter {

@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/aghielaan22/LAbel/releases/latest"><img alt="Download the latest APK" src="https://img.shields.io/badge/Download-Android_APK-7C4DFF?style=flat-square"></a>
-  <a href="https://github.com/aghielaan22/LAbel/releases/tag/v1.2.2"><img alt="Latest APK v1.2.2" src="https://img.shields.io/badge/APK-v1.2.2-A78BFA?style=flat-square"></a>
+  <a href="https://github.com/aghielaan22/LAbel/releases/tag/v1.3.0"><img alt="Latest APK v1.3.0" src="https://img.shields.io/badge/APK-v1.3.0-A78BFA?style=flat-square"></a>
   <img alt="Android 8.0 and newer" src="https://img.shields.io/badge/Android-8.0%2B-34A853?style=flat-square">
 </p>
 
@@ -37,11 +37,18 @@
 | **Listen** | Keep music playing in the background, manage and reorder your queue, set a sleep timer, save a timestamp and note with Song Moments, or tune the sound with 16 EQ presets. |
 | **Make it yours** | Choose cover, vinyl, or sleeve artwork. Choose a new launcher icon in **Settings → Appearance → App icon**, browse public-domain museum artwork for your backdrop, or adjust album-art colors and Liquid Glass. |
 | **Follow the lyrics** | Read timed lines, tap a line to jump to it, or show a Latin-letter reading for supported lyrics. Share a song, selected lyrics, or a Year in Review as an image. |
+| **Watch** | Switch modes from Home to watch public YouTube videos, follow channels, save videos and playlists, and resume videos on the device. |
 | **Build your library** | Save likes and playlists, import YouTube or YouTube Music playlist links, and rediscover music in **Forgotten favorites** or **Heavy rotation**. |
 | **Play from anywhere on your phone** | Use the notification, lock-screen controls, home-screen widget, or Quick Settings tile. Fully cached tracks can play again offline. |
 | **Choose a lighter experience** | Turn on **Battery Saver** to simplify visuals and pause next-track prefetching. |
 | **Listen together** | Host or join a synced session and chat with text, emoji, stickers, and in-app banners using the [Studio relay](studio-relay/README.md). |
 | **Share a Private Space** | Pair two accounts, save seven photos and five voice recordings, keep Our Mixtape, save private Studio sessions, alternate DJ picks, and exchange vocal replies. Builds configured for Firebase can notify you about incoming private Studio chat and listening invitations. |
+
+## Watch mode
+
+Tap **Watch** on Music Home. Search for videos, channels or playlists, or use the link button to open a public YouTube link. You can also share a link from another app to LAbel. Open **Following** for updates from channels you follow. **Library** holds Watch Later, saved playlists and watch history. Picked for You uses local follows, watch history, and music preferences for discovery. Use **Music** to return to your music queue.
+
+Video uses YouTube’s embedded player. Its settings menu controls quality and captions where YouTube makes them available. If YouTube blocks embedding for a particular video, use **Open in YouTube**. In Watch settings, Battery Saver makes feed refreshes manual and turns off Liquid Glass. Follows, saved items, playlists, and watch history are stored locally.
 
 ## Launcher icons
 
@@ -53,7 +60,7 @@ In [SHAMBO](https://github.com/aghielaan22/shambo), add the built-in **LAbel** c
 
 ## Install
 
-1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. Download `LAbel-1.2.2.apk` from the **v1.2.2** release assets.
+1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. Download `LAbel-1.3.0.apk` from the **v1.3.0** release assets.
 2. Open the APK on your phone. If Android prompts you, allow the browser or file manager you used to install apps from that source.
 3. Open LAbel and search for a song.
 
@@ -92,7 +99,7 @@ LAbel stores your library and listening history on your device. The app contacts
 
 | Service | What it’s used for |
 | --- | --- |
-| YouTube and its image servers | Catalog searches, stream requests, and cover art |
+| YouTube and its image servers | Catalog searches, music streams, the embedded Watch player and thumbnails |
 | LRCLIB | Lyrics lookup using the track title and artist |
 | GitHub | Release checks, configurable in Settings |
 | Your Studio relay | Room membership, playback synchronization, up to 24 hours of Studio chat history, and optional Private Space content including photos, playlist picks, shared artists, and recordings |

@@ -28,7 +28,11 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.view.WindowCompat
 
 @Composable
-fun NowPlayingScreen(visible: Boolean = true, onClose: () -> Unit) {
+fun NowPlayingScreen(
+    visible: Boolean = true,
+    onWatch: ((Song) -> Unit)? = null,
+    onClose: () -> Unit
+) {
     val song = PlayerController.currentSong
     var pane by remember { mutableStateOf(PlayerPane.Artwork) }
     val colors = if (AppSettings.appTheme == AppTheme.AlbumArt) LocalSongColors.current
@@ -94,7 +98,8 @@ fun NowPlayingScreen(visible: Boolean = true, onClose: () -> Unit) {
                     pane = pane,
                     onPaneChange = { pane = it },
                     onClose = onClose,
-                    visible = visible
+                    visible = visible,
+                    onWatch = onWatch
                 )
             }
         }

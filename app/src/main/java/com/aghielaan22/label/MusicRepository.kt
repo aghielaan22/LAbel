@@ -22,6 +22,8 @@ object MusicRepository {
         NewPipe.init(AppDownloader())
     }
 
+    internal val catalogService get() = ServiceList.YouTube
+
     private val urlCache = LruCache<String, Pair<String, Long>>(128)
 
     // ---- Search ----

@@ -47,7 +47,7 @@ import java.time.LocalTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
+fun HomeScreen(modifier: Modifier = Modifier, onWatch: (() -> Unit)? = null) {
     var started by remember { mutableStateOf(false) }
 
     val greeting = remember {
@@ -83,8 +83,10 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 ) {
                     Text(
                         text = greeting,
-                        style = MaterialTheme.typography.headlineMedium
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
                     )
+                    if (onWatch != null) WatchModeButton(video = false, onClick = onWatch)
                     IconButton(onClick = { Navigator.open(DetailPage.SettingsPage) }) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }

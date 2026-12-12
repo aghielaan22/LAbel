@@ -1,12 +1,12 @@
-# Publishing LAbel v1.2.2
+# Publishing LAbel v1.3.0
 
-LAbel v1.2.2 uses Android version code **9** and package name `com.aghielaan22.label`. Apply this patch after 1.2.1 and its release-lint fix.
+LAbel v1.3.0 uses Android version code **10** and package name `com.aghielaan22.label`. Apply the Watch patch to the source tree after the v1.2.2 patch.
 
-## Enable Private Space push
+## Optional Private Space push setup
 
 1. In Firebase, create or select a project and add an Android app with package name `com.aghielaan22.label`. Download its **google-services.json** to `app/google-services.json` before building the APK. This file is ignored by Git. Builds without it still support the existing in-app chat banners.
 2. Enable Firebase Cloud Messaging in the same project. Create a service-account key with the Firebase Cloud Messaging API Admin role, keep its JSON file outside the repo, and store the entire JSON in your existing Cloudflare Worker secret.
-3. Deploy the Worker that includes this patch. Run these commands from the repository root in PowerShell. Replace the sample path with the path to your own service-account file.
+3. If you are setting up the relay for the first time, run these commands from the repository root in PowerShell. Replace the sample path with the path to your own service-account file.
 
 ```powershell
 $labelFcmKeyFile = "C:\private\label-fcm-service-account.json"
@@ -23,7 +23,7 @@ The two test phones need the Firebase-enabled APK, Google Play services, notific
 node --test studio-relay/private-spaces.test.mjs studio-relay/relay.test.mjs studio-relay/space-push.test.mjs
 ```
 
-Use Android Studio to build a fresh signed **LAbel-1.2.2.apk** with the previous APK's signing key. Use `apksigner verify --print-certs` on both APKs and compare the signing certificate SHA-256 digests. Upgrade over 1.2.1 on a test phone and confirm that Settings shows 1.2.2, existing playlists open, and the old icon selection is still active.
+Use Android Studio to build a fresh signed **LAbel-1.3.0.apk** with the previous APK's signing key. Use `apksigner verify --print-certs` on both APKs and compare the signing certificate SHA-256 digests. Upgrade over 1.2.2 on a test phone and confirm that Settings shows 1.3.0, existing playlists open, and the old icon selection is still active.
 
 ### 1.2.0 regression checklist
 
@@ -58,6 +58,16 @@ Use Android Studio to build a fresh signed **LAbel-1.2.2.apk** with the previous
 | Museum gallery | Try an open-access artwork from Van Gogh, open several individual Picasso or Basquiat museum pages, and revisit a previously loaded artist on a poor connection. |
 | Saved Studio | Use two paired accounts and the updated relay. Play two tracks, leave a third queued, and save the session. After ending Studio, check from both phones that only the played tracks appear in order. Save the same session twice before ending it and confirm it updates one entry. |
 
+### 1.3.0 Watch checks
+
+| Feature | Device check |
+| --- | --- |
+| Mode switch | Start music, enter **Watch** from Music Home, and open a public embeddable video. Check that music pauses when you open the video. Return to **Music** and resume its original queue. |
+| Player | Open a public video and test seeking, rotating in fullscreen, quality and captions when offered. Return via Android Back. Open an embed-disabled video and try **Open in YouTube**. |
+| Local library | Follow a channel, save a video to Watch Later, and save a public playlist. Play a video for at least ten seconds, close the app, and confirm the follow, saves, and progress remain after reopening. |
+| Shared links | In YouTube or a browser, share a public video, playlist, and channel link to LAbel. |
+| Battery Saver | Turn it on in Watch settings. Check that feeds refresh on request and that the dock uses the simpler surface. Turn it off and verify the glass treatment where supported. |
+
 ## Push and upload
 
 Review your changes and confirm `origin` is the LAbel GitHub repository before committing on `master`. The tracked APK and metadata under `app/release` are historical. Keep them, the Firebase service-account JSON, the signing key, and local build output out of this commit.
@@ -69,10 +79,10 @@ git fetch origin
 git add -- .gitignore README.md app/build.gradle.kts app/src docs studio-relay
 git diff --cached --name-status
 git -c core.whitespace=cr-at-eol diff --cached --check
-git commit -m "Release LAbel v1.2.2"
+git commit -m "Release LAbel v1.3.0"
 git merge origin/master
 ```
 
 If the merge changes the source, rerun the checks and rebuild from the merged commit before signing and pushing. When the signed build passes the device tests, run `git push origin master`.
 
-On GitHub, [draft a new release](https://github.com/aghielaan22/LAbel/releases/new) with tag `v1.2.2` targeting the tested commit. Attach **LAbel-1.2.2.apk**, paste the [release notes](releases/v1.2.2.md), and publish. Deploy the updated Worker to the existing relay for Saved Studio Sessions.
+On GitHub, [draft a new release](https://github.com/aghielaan22/LAbel/releases/new) with tag `v1.3.0` targeting the tested commit. Attach **LAbel-1.3.0.apk** and include the Watch features in the release description.

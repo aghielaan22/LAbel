@@ -98,7 +98,14 @@ object PlayerController {
     var controlsLocked by mutableStateOf(false)
         private set
 
+    internal var musicWantsPlayback by mutableStateOf(false)
+        private set
+
     private val listener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            musicWantsPlayback = playWhenReady
+        }
+
         override fun onIsPlayingChanged(playing: Boolean) {
             isPlaying = playing
             if (playing && restoredItem != null) {
@@ -231,6 +238,7 @@ object PlayerController {
                     if (controller !== disconnected) return
                     controller = null
                     isPlaying = false
+                    musicWantsPlayback = false
                     isLoading = false
                     clearFailure()
                     playbackFailure = "Player disconnected."
@@ -253,6 +261,7 @@ object PlayerController {
             ListenTracker.start()
             shuffleEnabled = c.shuffleModeEnabled
             repeatMode = c.repeatMode
+            musicWantsPlayback = c.playWhenReady
             isPlaying = c.isPlaying
             isLoading = c.playbackState == Player.STATE_BUFFERING
             rebuildQueueRows(c)
@@ -635,6 +644,13 @@ object PlayerController {
                 else -> Player.REPEAT_MODE_OFF
             }
         }
+    }
+
+    internal fun pauseForWatch(): Boolean {
+        if (controlsLocked || StudioController.active) return false
+        controller?.pause()
+        musicWantsPlayback = false
+        return true
     }
 
     fun togglePlayPause() {

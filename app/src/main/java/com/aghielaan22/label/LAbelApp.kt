@@ -71,19 +71,48 @@ enum class Tab(val label: String, val icon: ImageVector, val dockLabel: String =
 }
 
 @Composable
-fun LAbelApp(
+internal fun LAbelApp(
+    watch: WatchState,
     openPlayerFromWidget: Boolean = false,
     onWidgetRequestHandled: () -> Unit = {},
     openPrivateAlert: Boolean = false,
-    onPrivateAlertHandled: () -> Unit = {}
+    onPrivateAlertHandled: () -> Unit = {},
+    sharedWatchLink: String? = null,
+    onSharedWatchLinkHandled: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(Tab.Home) }
     var showPlayer by remember { mutableStateOf(false) }
+    var watchMode by rememberSaveable { mutableStateOf(false) }
+
+    fun showWatch() {
+        showPlayer = false
+        SpaceGallery.close()
+        Navigator.clear()
+        watchMode = true
+    }
+
+    fun showMusic() {
+        watch.closeRoutes()
+        watch.pauseFeeds()
+        watchMode = false
+    }
+
+    LaunchedEffect(sharedWatchLink) {
+        val text = sharedWatchLink ?: return@LaunchedEffect
+        watchLink(text)?.let {
+            showWatch()
+            watch.closeRoutes()
+            watch.openLink(it)
+        }
+        onSharedWatchLinkHandled()
+    }
+
     val tabState = rememberSaveableStateHolder()
     val search = rememberSaveable(saver = SearchTabState.Saver) { SearchTabState() }
 
     LaunchedEffect(openPrivateAlert) {
         if (openPrivateAlert) {
+            showMusic()
             Navigator.clear()
             SpaceGallery.close()
             showPlayer = false
@@ -98,7 +127,10 @@ fun LAbelApp(
             val hasSong = withTimeoutOrNull(5_000L) {
                 snapshotFlow { PlayerController.currentSong != null }.first { it }
             }
-            if (hasSong == true) showPlayer = true
+            if (hasSong == true) {
+                showMusic()
+                showPlayer = true
+            }
             onWidgetRequestHandled()
         }
     }
@@ -177,10 +209,12 @@ fun LAbelApp(
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
                     ) {
-                        OfflineBanner()
+                        if (!watchMode) OfflineBanner()
                     }
 
-                    Box(
+                    if (watchMode) {
+                        WatchScreen(watch, ::showMusic, Modifier.weight(1f))
+                    } else Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -192,7 +226,7 @@ fun LAbelApp(
                         ) {
                             tabState.SaveableStateProvider(selectedTab.name) {
                                 when (selectedTab) {
-                                    Tab.Home -> HomeScreen()
+                                    Tab.Home -> HomeScreen(onWatch = ::showWatch)
                                     Tab.Search -> SearchScreen(search)
                                     Tab.Studio -> StudioScreen(onOpenPrivateSpace = {
                                         selectedTab = Tab.PrivateSpace
@@ -257,32 +291,48 @@ fun LAbelApp(
                         .padding(horizontal = 12.dp)
                         .padding(bottom = 8.dp)
                 ) {
-                    if (!showPlayer) PlaybackRecoveryNotice()
-                    MiniPlayer(onClick = { showPlayer = true })
-                    GlassNavBar(
-                        selected = selectedTab,
-                        onSelect = {
-                            selectedTab = it
-                            Navigator.clear()
-                        }
-                    )
+                    if (watchMode) {
+                        WatchDock(watch)
+                    } else {
+                        if (!showPlayer) PlaybackRecoveryNotice()
+                        MiniPlayer(onClick = { showPlayer = true })
+                        GlassNavBar(
+                            selected = selectedTab,
+                            onSelect = {
+                                selectedTab = it
+                                Navigator.clear()
+                            }
+                        )
+                    }
                 }
             }
 
             // Layer 4: the full player
-            val playerVisible = showPlayer && PlayerController.currentSong != null
+            val playerVisible = !watchMode && showPlayer && PlayerController.currentSong != null
             AnimatedVisibility(
                 visible = playerVisible,
                 enter = slideInVertically(tween(380)) { it } + fadeIn(tween(250)),
                 exit = slideOutVertically(tween(320)) { it } + fadeOut(tween(220))
             ) {
-                NowPlayingScreen(visible = playerVisible, onClose = { showPlayer = false })
+                NowPlayingScreen(
+                    visible = playerVisible,
+                    onClose = { showPlayer = false },
+                    onWatch = { song ->
+                        (watchLink(song.id) as? WatchLink.Video)?.let { link ->
+                            showWatch()
+                            watch.play(
+                                WatchVideo(link.id, song.title, song.artist),
+                                start = (PlayerController.position() / 1_000).toInt().coerceAtLeast(0)
+                            )
+                        }
+                    }
+                )
             }
             val gallery = SpaceGallery.page
             gallery?.let { SpaceGalleryView(it) }
 
             val chatTab = if (StudioController.isPrivateSession) Tab.PrivateSpace else Tab.Studio
-            val chatVisible = selectedTab == chatTab && Navigator.current == null &&
+            val chatVisible = !watchMode && selectedTab == chatTab && Navigator.current == null &&
                 !playerVisible && gallery == null && StudioChat.panelVisible
             SideEffect { StudioChat.setChatSurfaceVisible(chatVisible) }
             val readingChat = chatVisible && StudioController.isPrivateSession
@@ -295,6 +345,7 @@ fun LAbelApp(
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 SpaceGallery.close()
+                showMusic()
                 showPlayer = false
                 Navigator.clear()
                 selectedTab = chatTab
