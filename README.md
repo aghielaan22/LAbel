@@ -53,7 +53,7 @@ In [SHAMBO](https://github.com/aghielaan22/shambo), add the built-in **LAbel** c
 
 ## Install
 
-1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. For v1.2.0, the file is `LAbel-1.2.0.apk`.
+1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. For v1.2.1, the file is `LAbel-1.2.1.apk`.
 2. Open the APK on your phone. If Android prompts you, allow the browser or file manager you used to install apps from that source.
 3. Open LAbel and search for a song.
 
