@@ -32,7 +32,7 @@ fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp)
     )
-    val panel = if (AppSettings.glassEnabled) Modifier.glassPanel(RoundedCornerShape(24.dp))
+    val panel = if (LocalAppearance.current.glassEnabled) Modifier.glassPanel(RoundedCornerShape(24.dp))
     else Modifier
     Column(
         modifier = Modifier

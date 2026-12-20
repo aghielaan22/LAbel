@@ -22,17 +22,22 @@ object NetworkMonitor {
         val manager = context.applicationContext
             .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
-        isOnline = manager.activeNetwork
+        var current = manager.activeNetwork
+        isOnline = current
             ?.let { manager.getNetworkCapabilities(it) }
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
 
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                current = network
                 isOnline = true
             }
 
             override fun onLost(network: Network) {
-                isOnline = false
+                if (current == network) {
+                    current = null
+                    isOnline = false
+                }
             }
         })
     }

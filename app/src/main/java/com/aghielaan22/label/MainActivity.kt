@@ -21,6 +21,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.aghielaan22.label.ui.theme.LAbelTheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
@@ -40,11 +42,14 @@ class MainActivity : ComponentActivity() {
         CrashReporter.install(this)
         enableEdgeToEdge()
         LibraryRepository.init(this)
+        HomeRepository.init(this)
         HistoryRepository.init(this)
         PlaylistRepository.init(this)
         SearchHistoryRepository.init(this)
         PlaybackSettings.init(this)
         AppSettings.init(this)
+        WatchPreferences.init(this)
+        LastFm.init(this)
         NetworkMonitor.start(this)
         SoundEngine.init(this)
         StatsRepository.init(this)
@@ -57,8 +62,13 @@ class MainActivity : ComponentActivity() {
         }
         val watch = ViewModelProvider(this)[WatchViewModel::class.java].watch
         setContent {
-            val theme = AppSettings.appTheme
-            val dark = theme.amoled || when (AppSettings.themeMode) {
+            var watchMode by rememberSaveable {
+                mutableStateOf(WatchPreferences.rememberMode && WatchPreferences.lastWatchMode)
+            }
+            LaunchedEffect(watchMode) { WatchPreferences.lastMode(watchMode) }
+
+            val appearance = AppSettings.appearance
+            val dark = appearance.appTheme.amoled || when (appearance.themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
@@ -72,9 +82,19 @@ class MainActivity : ComponentActivity() {
                 insets.isAppearanceLightNavigationBars = !dark
             }
 
-            LAbelAppTheme(darkTheme = dark) {
+            val video = if (watchMode) watch.player?.video else null
+            val artwork = if (watchMode) video?.thumbnail else PlayerController.currentSong?.thumbnailUrl
+            LAbelAppTheme(
+                darkTheme = dark,
+                appearance = appearance,
+                artworkUrl = artwork,
+                videoUri = video?.deviceUri,
+                artworkOverridesAccent = watchMode
+            ) {
                 LAbelApp(
                     watch = watch,
+                    watchMode = watchMode,
+                    onWatchModeChange = { watchMode = it },
                     openPlayerFromWidget = openPlayerFromWidget,
                     onWidgetRequestHandled = { openPlayerFromWidget = false },
                     openPrivateAlert = openPrivateAlert,

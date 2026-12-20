@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/aghielaan22/LAbel/releases/latest"><img alt="Download the latest APK" src="https://img.shields.io/badge/Download-Android_APK-7C4DFF?style=flat-square"></a>
-  <a href="https://github.com/aghielaan22/LAbel/releases/tag/v1.3.0"><img alt="Latest APK v1.3.0" src="https://img.shields.io/badge/APK-v1.3.0-A78BFA?style=flat-square"></a>
+  <a href="https://github.com/aghielaan22/LAbel/releases/tag/v1.3.3"><img alt="Latest APK v1.3.3" src="https://img.shields.io/badge/APK-v1.3.3-A78BFA?style=flat-square"></a>
   <img alt="Android 8.0 and newer" src="https://img.shields.io/badge/Android-8.0%2B-34A853?style=flat-square">
 </p>
 
@@ -37,7 +37,7 @@
 | **Listen** | Keep music playing in the background, manage and reorder your queue, set a sleep timer, save a timestamp and note with Song Moments, or tune the sound with 16 EQ presets. |
 | **Make it yours** | Choose cover, vinyl, or sleeve artwork. Choose a new launcher icon in **Settings → Appearance → App icon**, browse public-domain museum artwork for your backdrop, or adjust album-art colors and Liquid Glass. |
 | **Follow the lyrics** | Read timed lines, tap a line to jump to it, or show a Latin-letter reading for supported lyrics. Share a song, selected lyrics, or a Year in Review as an image. |
-| **Watch** | Switch modes from Home to watch public YouTube videos, follow channels, save videos and playlists, and resume videos on the device. |
+| **Watch** | Find music videos, video podcasts and ASMR. Get Watch picks from your Music listening and continue native playback with the screen locked. |
 | **Build your library** | Save likes and playlists, import YouTube or YouTube Music playlist links, and rediscover music in **Forgotten favorites** or **Heavy rotation**. |
 | **Play from anywhere on your phone** | Use the notification, lock-screen controls, home-screen widget, or Quick Settings tile. Fully cached tracks can play again offline. |
 | **Choose a lighter experience** | Turn on **Battery Saver** to simplify visuals and pause next-track prefetching. |
@@ -46,9 +46,11 @@
 
 ## Watch mode
 
-Tap **Watch** on Music Home. Search for videos, channels or playlists, or use the link button to open a public YouTube link. You can also share a link from another app to LAbel. Open **Following** for updates from channels you follow. **Library** holds Watch Later, saved playlists and watch history. Picked for You uses local follows, watch history, and music preferences for discovery. Use **Music** to return to your music queue.
+Use the mode switch at the far right of either header. Watch Home recommends music videos and podcasts using your recent songs, liked artists, and Watch activity. Follow artists and podcast creators from their videos or channels. The **ASMR** tab has its own follows, listening history signals and recommendations. Search can narrow results by format and accepts public YouTube links. Watch checks the format before playback.
 
-Video uses YouTube’s embedded player. Its settings menu controls quality and captions where YouTube makes them available. If YouTube blocks embedding for a particular video, use **Open in YouTube**. In Watch settings, Battery Saver makes feed refreshes manual and turns off Liquid Glass. Follows, saved items, playlists, and watch history are stored locally.
+Press **Back** or swipe down the center of the player to minimize. Swipe up for fullscreen. Native playback continues with the screen off and supports Android media controls. Embedded fallback playback requires Watch to stay visible. The left and right edges adjust brightness and volume while the center is reserved for player gestures.
+
+Open **Settings** from either mode for shared appearance, artwork, Liquid Glass, Battery Saver and scrobbling accounts. The **Watch** tab in Settings contains video quality, gestures, effects, recommendations, SponsorBlock, cache and Watch backups. Legacy Watch Later items and playlists are still included in Watch exports.
 
 ## Launcher icons
 
@@ -60,13 +62,13 @@ In [SHAMBO](https://github.com/aghielaan22/shambo), add the built-in **LAbel** c
 
 ## Install
 
-1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. Download `LAbel-1.3.0.apk` from the **v1.3.0** release assets.
+1. Open [**GitHub Releases**](https://github.com/aghielaan22/LAbel/releases/latest) and download the APK under **Assets**. Download `LAbel-1.3.3.apk` from the **v1.3.3** release assets.
 2. Open the APK on your phone. If Android prompts you, allow the browser or file manager you used to install apps from that source.
 3. Open LAbel and search for a song.
 
 **Requirements.** Android 8.0 or newer. Search and uncached streaming need an internet connection. Romanization requires Android 10 or newer and covers Hangul, Greek, Cyrillic, and Japanese kana on lines without kanji. Hardware-accelerated glass refraction is available on supported Android 13 and newer devices.
 
-**Updating.** Check **Settings → Updates** or download the signed APK from GitHub Releases. Install it over an earlier build signed with the same key. If you’re switching from a differently signed build, export your library first from **Settings → Backup → Export library**.
+**Updating.** Check **Settings → Updates** or download the signed APK from GitHub Releases. Install it over an earlier build signed with the same key. For a refreshed APK under the same release tag, download and install the replacement APK manually. If you’re switching from a differently signed build, export your library first from **Settings → Backup → Export library**.
 
 ## Build from source
 
@@ -78,7 +80,7 @@ cd LAbel
 bash ./gradlew :app:fastCheck
 ```
 
-On Windows, run `.\gradlew.bat :app:fastCheck` from the project root. The task builds the debug APK and runs the local unit tests. To run the app, select a phone or emulator and click **Run**. To build a distributable APK, use **Build → Generate Signed Bundle / APK** with your signing key. See [the publishing guide](docs/publishing.md) and [the v1.2.0 release notes](docs/releases/v1.2.0.md).
+On Windows, run `.\gradlew.bat :app:fastCheck` from the project root. The task builds the debug APK and runs the local unit tests. To run the app, select a phone or emulator and click **Run**. To build a distributable APK, use **Build → Generate Signed Bundle / APK** with your signing key. See [the publishing guide](docs/publishing.md) and [the v1.3.3 release notes](docs/releases/v1.3.3.md).
 
 <details>
 <summary>Project layout</summary>

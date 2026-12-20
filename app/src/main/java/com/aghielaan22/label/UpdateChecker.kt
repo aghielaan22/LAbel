@@ -262,28 +262,31 @@ fun UpdateDialog(release: AppRelease) {
 /** The "Updates" card for the Settings screen. */
 @Composable
 fun UpdatesSettings() {
+    SettingsGroup("Updates") { UpdateControls() }
+}
+
+@Composable
+internal fun UpdateControls() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    SettingsGroup("Updates") {
-        SwitchRow(
-            title = "Check automatically",
-            description = "Looks for a new LAbel version when you open the app, at most twice a day.",
-            checked = UpdateChecker.autoCheck
-        ) { UpdateChecker.updateAutoCheck(it) }
+    SwitchRow(
+        title = "Check automatically",
+        description = "Looks for a new LAbel version when you open the app, at most twice a day.",
+        checked = UpdateChecker.autoCheck
+    ) { UpdateChecker.updateAutoCheck(it) }
 
-        ListItem(
-            modifier = Modifier.clickable(enabled = !UpdateChecker.checking) {
-                scope.launch { UpdateChecker.check(context, manual = true) }
-            },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text("Check for updates") },
-            supportingContent = { Text(UpdateChecker.status) },
-            trailingContent = {
-                if (UpdateChecker.checking) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                }
+    ListItem(
+        modifier = Modifier.clickable(enabled = !UpdateChecker.checking) {
+            scope.launch { UpdateChecker.check(context, manual = true) }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        headlineContent = { Text("Check for updates") },
+        supportingContent = { Text(UpdateChecker.status) },
+        trailingContent = {
+            if (UpdateChecker.checking) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
-        )
-    }
+        }
+    )
 }

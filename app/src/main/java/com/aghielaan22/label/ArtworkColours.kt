@@ -1,6 +1,11 @@
 package com.aghielaan22.label
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.util.Size
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -24,8 +29,35 @@ object ArtworkColors {
 
         val request = ImageRequest.Builder(context).data(url).size(128, 128).allowHardware(false).build()
         val result = context.imageLoader.execute(request) as? SuccessResult ?: return null
-        val bitmap = result.image.toBitmap()
+        return fromBitmap(url, result.image.toBitmap())
+    }
 
+    /** Samples a small frame for local videos added through the Android document picker. */
+    internal fun extractVideo(context: Context, uri: Uri): PlayerColors? {
+        val key = "video:$uri"
+        cache.get(key)?.let { return it }
+        val thumbnail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { context.contentResolver.loadThumbnail(uri, Size(128, 128), null) }.getOrNull()
+        } else null
+        if (thumbnail != null) return fromBitmap(key, thumbnail)
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 128, 128)
+            } else {
+                val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toLongOrNull()
+                val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toLongOrNull()
+                if (width == null || height == null || width * height > 8_294_400L) return null
+                retriever.getFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }
+            return frame?.let { fromBitmap(key, it) }
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun fromBitmap(key: String, bitmap: Bitmap): PlayerColors? {
         val palette = Palette.from(bitmap).generate()
 
         val base = palette.darkVibrantSwatch
@@ -47,7 +79,7 @@ object ArtworkColors {
             background = background,
             accent = accentSwatch?.let { Color(it.rgb) } ?: Color(base.rgb)
         )
-        cache.put(url, colors)
+        cache.put(key, colors)
         return colors
     }
 }

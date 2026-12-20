@@ -1,6 +1,6 @@
-# Publishing LAbel v1.3.0
+# Publishing LAbel v1.3.1
 
-LAbel v1.3.0 uses Android version code **10** and package name `com.aghielaan22.label`. Apply the Watch patch to the source tree after the v1.2.2 patch.
+LAbel v1.3.1 uses Android version code **11** and package name `com.aghielaan22.label`. Apply the Watch update to the v1.3.0 source tree.
 
 ## Optional Private Space push setup
 
@@ -23,7 +23,7 @@ The two test phones need the Firebase-enabled APK, Google Play services, notific
 node --test studio-relay/private-spaces.test.mjs studio-relay/relay.test.mjs studio-relay/space-push.test.mjs
 ```
 
-Use Android Studio to build a fresh signed **LAbel-1.3.0.apk** with the previous APK's signing key. Use `apksigner verify --print-certs` on both APKs and compare the signing certificate SHA-256 digests. Upgrade over 1.2.2 on a test phone and confirm that Settings shows 1.3.0, existing playlists open, and the old icon selection is still active.
+Use Android Studio to build a fresh signed **LAbel-1.3.1.apk** with the previous APK's signing key. Use `apksigner verify --print-certs` on both APKs and compare the signing certificate SHA-256 digests. Upgrade over 1.3.0 on a test phone and confirm that Settings shows 1.3.1, existing playlists open, and the old icon selection is still active.
 
 ### 1.2.0 regression checklist
 
@@ -79,10 +79,16 @@ git fetch origin
 git add -- .gitignore README.md app/build.gradle.kts app/src docs studio-relay
 git diff --cached --name-status
 git -c core.whitespace=cr-at-eol diff --cached --check
-git commit -m "Release LAbel v1.3.0"
+git commit -m "Release LAbel v1.3.1"
 git merge origin/master
 ```
 
 If the merge changes the source, rerun the checks and rebuild from the merged commit before signing and pushing. When the signed build passes the device tests, run `git push origin master`.
 
-On GitHub, [draft a new release](https://github.com/aghielaan22/LAbel/releases/new) with tag `v1.3.0` targeting the tested commit. Attach **LAbel-1.3.0.apk** and include the Watch features in the release description.
+On GitHub, [draft a new release](https://github.com/aghielaan22/LAbel/releases/new) with tag `v1.3.1` targeting the tested commit. Attach **LAbel-1.3.1.apk** and include the Watch features in the release description.
+
+### Native Watch checks
+
+Play an ordinary public video from Home and confirm it starts on one tap. Try a quality change mid-video and check that it keeps its position. Test fullscreen, gestures, and all four video looks on a supported device. Turn on Battery Saver and verify that the player uses the simpler rendering path.
+
+Type a query into Search, switch topics on Home, and try following a channel that publishes both videos and Shorts. Save and restore a Watch backup, reopen Watch after leaving the app, then play a file from On this device. Test SponsorBlock in both manual and automatic modes with a video that has tagged segments. For Last.fm, authorize with your own API credentials and check for a qualifying music scrobble.

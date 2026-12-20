@@ -52,6 +52,7 @@ object ListenTracker {
                     counted = true
                     StatsRepository.recordPlay(current)
                     ListenBrainz.submitListen(current, startedAtSeconds)
+                    LastFm.scrobble(current, startedAtSeconds)
                 }
             }
         }

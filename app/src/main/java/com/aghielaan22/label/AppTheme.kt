@@ -112,17 +112,25 @@ fun colorSchemeFromSeed(seed: Color, dark: Boolean, amoled: Boolean = false): Co
 }
 
 @Composable
-fun LAbelAppTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+internal fun LAbelAppTheme(
+    darkTheme: Boolean,
+    appearance: AppearanceSettings,
+    artworkUrl: String?,
+    videoUri: String?,
+    artworkOverridesAccent: Boolean,
+    content: @Composable () -> Unit
+) {
     val context = LocalContext.current
-    val theme = AppSettings.appTheme
+    val theme = appearance.appTheme
 
-    val colors = if (theme == AppTheme.AlbumArt) rememberSongColors(PlayerController.currentSong) else null
-    val customSeed = AppSettings.customThemeHue?.let { hsv(it, 0.65f, 0.8f) }
+    val colors = if (theme == AppTheme.AlbumArt) rememberArtworkColors(artworkUrl, videoUri) else null
+    val customSeed = appearance.customThemeHue?.let { hsv(it, 0.65f, 0.8f) }
+    val seed = if (artworkOverridesAccent) colors?.accent ?: customSeed else customSeed ?: colors?.accent
     val base = if (customSeed == null && theme == AppTheme.Dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         colorSchemeFromSeed(
-            seed = customSeed ?: colors?.accent ?: theme.seed ?: AppTheme.Violet.seed!!,
+            seed = seed ?: theme.seed ?: AppTheme.Violet.seed!!,
             dark = darkTheme || theme.amoled,
             amoled = theme.amoled
         )
@@ -130,8 +138,8 @@ fun LAbelAppTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
 
     // With liquid glass on, plain surfaces become see-through, so the glow shows behind
     // list rows and pages instead of dark strips.
-    val colorScheme = if (AppSettings.glassEffectsEnabled) base.copy(surface = Color.Transparent) else base
-    androidx.compose.runtime.CompositionLocalProvider(LocalSongColors provides colors) {
+    val colorScheme = if (appearance.glassEffectsEnabled) base.copy(surface = Color.Transparent) else base
+    androidx.compose.runtime.CompositionLocalProvider(LocalAppearance provides appearance, LocalSongColors provides colors) {
         MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
     }
 }

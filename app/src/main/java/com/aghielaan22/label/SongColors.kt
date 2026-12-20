@@ -1,5 +1,6 @@
 package com.aghielaan22.label
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.key
@@ -12,13 +13,18 @@ import kotlinx.coroutines.withContext
 val LocalSongColors = staticCompositionLocalOf<PlayerColors?> { null }
 
 @Composable
-fun rememberSongColors(song: Song?): PlayerColors? = key(song?.thumbnailUrl) {
+fun rememberSongColors(song: Song?): PlayerColors? = rememberArtworkColors(song?.thumbnailUrl)
+
+@Composable
+internal fun rememberArtworkColors(url: String?, videoUri: String? = null): PlayerColors? = key(url, videoUri) {
     val context = LocalContext.current.applicationContext
-    val url = song?.thumbnailUrl
-    produceState<PlayerColors?>(null, url) {
-        if (url != null) {
+    produceState<PlayerColors?>(null, url, videoUri) {
+        if (url != null || videoUri != null) {
             value = try {
-                withContext(Dispatchers.IO) { ArtworkColors.extract(context, url) }
+                withContext(Dispatchers.IO) {
+                    if (videoUri != null) ArtworkColors.extractVideo(context, Uri.parse(videoUri))
+                    else url?.let { ArtworkColors.extract(context, it) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

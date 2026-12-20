@@ -17,7 +17,14 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-data class HomeSection(val title: String, val songs: List<Song>, val detail: String? = null)
+data class HomeSection(
+    val title: String, val songs: List<Song>, val detail: String? = null,
+    val reasons: Map<String, String> = emptyMap()
+)
+
+internal enum class IndieDiscoveryMode(val label: String) {
+    Familiar("Closer to my taste"), Adventurous("Surprise me")
+}
 
 internal enum class HomeMood(val label: String, val shelf: String, val search: String, val second: String) {
     All("For you", "", "", ""),
@@ -43,6 +50,45 @@ object HomeRepository {
         private set
     internal var mood by mutableStateOf(HomeMood.All)
         private set
+
+    private var discoveryPrefs: android.content.SharedPreferences? = null
+    private var hiddenIndieArtists = emptySet<String>()
+    private var favoredIndieArtists = emptySet<String>()
+    internal var indieMode by mutableStateOf(IndieDiscoveryMode.Familiar)
+        private set
+
+    internal fun init(context: android.content.Context) {
+        if (discoveryPrefs != null) return
+        val prefs = context.applicationContext.getSharedPreferences("indie_discovery", android.content.Context.MODE_PRIVATE)
+        discoveryPrefs = prefs
+        indieMode = IndieDiscoveryMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: indieMode
+        hiddenIndieArtists = prefs.getStringSet("hidden", emptySet()).orEmpty().toSet()
+        favoredIndieArtists = prefs.getStringSet("favored", emptySet()).orEmpty().toSet()
+    }
+
+    internal fun selectIndieMode(mode: IndieDiscoveryMode) {
+        if (indieMode == mode) return
+        indieMode = mode
+        discoveryPrefs?.edit()?.putString("mode", mode.name)?.apply()
+        requestLoad(force = true)
+    }
+
+    internal fun tuneIndie(song: Song, hide: Boolean) {
+        val artist = artistKey(song.artist)
+        if (artist.isBlank()) return
+        if (hide) {
+            hiddenIndieArtists = hiddenIndieArtists + artist
+            favoredIndieArtists = favoredIndieArtists - artist
+            sections = sections.map { section ->
+                if (section.title == "Indie discovery") section.copy(songs = section.songs.filterNot { artistKey(it.artist) == artist })
+                else section
+            }
+            cache[HomeMood.All]?.let { cache[HomeMood.All] = it.copy(sections = sections) }
+        } else favoredIndieArtists = favoredIndieArtists + artist
+        discoveryPrefs?.edit()?.putStringSet("hidden", hiddenIndieArtists)
+            ?.putStringSet("favored", favoredIndieArtists)?.apply()
+        requestLoad(force = true)
+    }
 
     internal fun selectMood(value: HomeMood) {
         if (mood == value) return
@@ -93,7 +139,7 @@ object HomeRepository {
             listOf(
                 HomeSection("Made for you", (StatsRepository.topSeeds(8) + moodDefaults.values.flatten())
                     .distinctBy { it.playbackKey }.take(9)),
-                HomeSection("Indie discovery", indieDefaults, "Explore independent music")
+                HomeSection("Indie discovery", indieDefaults.filterNot { artistKey(it.artist) in hiddenIndieArtists }, "Explore independent music")
             )
         } else listOf(HomeSection(selected.shelf, moodDefaults[selected].orEmpty()))
 
@@ -112,7 +158,11 @@ object HomeRepository {
             val latest = ordered(trends.await(), recent, emptySet(), limit = 12)
             listOfNotNull(
                 made.shelf("Made for you", if (seeds.isEmpty()) null else "Inspired by your listening"),
-                discovery.shelf("Indie discovery", if (seeds.isEmpty()) "Explore independent music" else "New artists shaped by your taste"),
+                discovery.first.takeIf { it.isNotEmpty() }?.let { songs -> HomeSection("Indie discovery", songs, when {
+                    seeds.isEmpty() -> "Explore independent music"
+                    indieMode == IndieDiscoveryMode.Adventurous -> "Unfamiliar artists across several indie scenes"
+                    else -> "Inspired by your listening"
+                }, discovery.second) },
                 seeds.firstOrNull()?.let { seed ->
                     ordered(pools.firstOrNull().orEmpty(), recent, emptySet(), limit = 10).shelf("Because you played ${seed.title}")
                 },
@@ -143,25 +193,28 @@ object HomeRepository {
 
     private suspend fun indieDiscovery(
         seeds: List<Song>, neighbors: List<Song>, played: Set<String>, knownArtists: Set<String>
-    ): List<Song> =
+    ): Pair<List<Song>, Map<String, String>> =
         coroutineScope {
             val taste = seeds.map { artistKey(it.artist) }.toSet()
             val radioRanks = neighbors.map { artistKey(it.artist) }.distinct()
             val rotation = (System.currentTimeMillis() / 86_400_000L).toInt()
             val sceneOffset = rotation % indieScenes.size
             val rotatedScenes = indieScenes.drop(sceneOffset) + indieScenes.take(sceneOffset)
+            val adventurous = indieMode == IndieDiscoveryMode.Adventurous
             val best = rotatedScenes.sortedByDescending { scene ->
                 scene.artists.fold(0) { score, candidate ->
                     val key = artistKey(candidate)
                     val rank = radioRanks.indexOf(key)
                     val seedBonus = if (key in taste) 20 else 0
                     val neighborBonus = if (rank >= 0) (10 - rank / 4).coerceAtLeast(2) else 0
-                    score + seedBonus + neighborBonus
+                    val feedback = if (key in favoredIndieArtists) 25 else 0
+                    val familiar = if (key in knownArtists) 3 else 0
+                    score + feedback + if (adventurous) neighborBonus / 2 - familiar else seedBonus + neighborBonus
                 }
             }
             // Spread the picks across nearby scenes so one artist cannot dominate the shelf.
             val picks = best.take(3).map { scene ->
-                scene.artists.sortedWith(
+                scene.artists.filterNot { artistKey(it) in hiddenIndieArtists }.sortedWith(
                     compareBy<String> { artistKey(it) in knownArtists }
                         .thenBy { (scene.artists.indexOf(it) + rotation) % scene.artists.size }
                 ).take(2)
@@ -170,9 +223,21 @@ object HomeRepository {
                 async { search("$artist official audio", artist).take(3) }
             }.awaitAll().interleave()
             val credited = indieScenes.flatMap { it.artists }.map(::artistKey).toSet()
-            val pool = discovered + neighbors.filter { artistKey(it.artist) in credited } + indieDefaults
+            val pool = (discovered + neighbors.filter { artistKey(it.artist) in credited } + indieDefaults)
+                .filterNot { artistKey(it.artist) in hiddenIndieArtists }
             val newArtists = pool.map { artistKey(it.artist) }.toSet() - knownArtists
-            ordered(pool, played, newArtists, limit = 14)
+            val ordered = ordered(pool, played, newArtists, limit = 14)
+            val reasons = ordered.associate { song ->
+                val artist = artistKey(song.artist)
+                val reason = when {
+                    artist in favoredIndieArtists -> "You asked for more from this artist’s scene."
+                    artist in radioRanks -> "This artist appeared in a mix based on your listening."
+                    adventurous && artist in newArtists -> "An artist you haven’t played from the indie scene rotation."
+                    else -> "From one of the indie scenes featured on this shelf."
+                }
+                song.id to reason
+            }
+            ordered to reasons
         }
 
     private suspend fun search(query: String, artist: String? = null) =

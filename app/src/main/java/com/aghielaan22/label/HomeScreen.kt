@@ -45,19 +45,29 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import java.time.LocalTime
 
+@Composable
+internal fun homeGreeting(): String {
+    var hour by remember { mutableStateOf(LocalTime.now().hour) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            hour = LocalTime.now().hour
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+    return when (hour) {
+        in 5..11 -> "Good morning"
+        in 12..16 -> "Good afternoon"
+        in 17..21 -> "Good evening"
+        else -> "Good night"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(modifier: Modifier = Modifier, onWatch: (() -> Unit)? = null) {
     var started by remember { mutableStateOf(false) }
 
-    val greeting = remember {
-        when (LocalTime.now().hour) {
-            in 5..11 -> "Good morning"
-            in 12..16 -> "Good afternoon"
-            in 17..21 -> "Good evening"
-            else -> "Good night"
-        }
-    }
+    val greeting = homeGreeting()
 
     LaunchedEffect(Unit) {
         started = true
@@ -84,12 +94,12 @@ fun HomeScreen(modifier: Modifier = Modifier, onWatch: (() -> Unit)? = null) {
                     Text(
                         text = greeting,
                         style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                        modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
                     )
-                    if (onWatch != null) WatchModeButton(video = false, onClick = onWatch)
                     IconButton(onClick = { Navigator.open(DetailPage.SettingsPage) }) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }
+                    if (onWatch != null) WatchModeButton(onClick = onWatch)
                 }
             }
 
@@ -120,7 +130,16 @@ fun HomeScreen(modifier: Modifier = Modifier, onWatch: (() -> Unit)? = null) {
 
             items(HomeRepository.sections, key = { it.title }) { section ->
                 val isLeadMoodShelf = HomeRepository.mood != HomeMood.All && section.title == HomeRepository.mood.shelf
-                SongShelf(section.title, section.songs, Modifier.animateItem(), section.detail, showPlay = isLeadMoodShelf)
+                if (section.title == "Indie discovery") {
+                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IndieDiscoveryMode.entries.forEach { mode ->
+                            FilterChip(selected = HomeRepository.indieMode == mode,
+                                onClick = { HomeRepository.selectIndieMode(mode) }, label = { Text(mode.label) })
+                        }
+                    }
+                }
+                SongShelf(section.title, section.songs, Modifier.animateItem(), section.detail,
+                    showPlay = isLeadMoodShelf, tuneIndie = section.title == "Indie discovery", indieReasons = section.reasons)
             }
 
             if (HomeRepository.isLoading && HomeRepository.sections.isEmpty()) {
@@ -147,7 +166,8 @@ fun HomeScreen(modifier: Modifier = Modifier, onWatch: (() -> Unit)? = null) {
 
 @Composable
 fun SongShelf(
-    title: String, songs: List<Song>, modifier: Modifier = Modifier, detail: String? = null, showPlay: Boolean = false
+    title: String, songs: List<Song>, modifier: Modifier = Modifier, detail: String? = null,
+    showPlay: Boolean = false, tuneIndie: Boolean = false, indieReasons: Map<String, String> = emptyMap()
 ) {
     Column(modifier = modifier.padding(top = 24.dp)) {
         Row(
@@ -169,10 +189,30 @@ fun SongShelf(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                SongCard(song) {
-                    PlayerController.playDiscoveryQueue(songs, index)
+                Column {
+                    SongCard(song) { PlayerController.playDiscoveryQueue(songs, index) }
+                    if (tuneIndie) IndieFeedback(song, indieReasons[song.id] ?: detail)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun IndieFeedback(song: Song, detail: String?) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { menu = true }) { Text("Tune this pick") }
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+            detail?.let { androidx.compose.material3.DropdownMenuItem(text = { Text(it) }, onClick = { menu = false }) }
+            androidx.compose.material3.DropdownMenuItem(text = { Text("More like this") }, onClick = {
+                menu = false
+                HomeRepository.tuneIndie(song, hide = false)
+            })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Hide artist") }, onClick = {
+                menu = false
+                HomeRepository.tuneIndie(song, hide = true)
+            })
         }
     }
 }

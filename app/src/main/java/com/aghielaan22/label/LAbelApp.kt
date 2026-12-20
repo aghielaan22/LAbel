@@ -36,7 +36,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +72,8 @@ enum class Tab(val label: String, val icon: ImageVector, val dockLabel: String =
 @Composable
 internal fun LAbelApp(
     watch: WatchState,
+    watchMode: Boolean,
+    onWatchModeChange: (Boolean) -> Unit,
     openPlayerFromWidget: Boolean = false,
     onWidgetRequestHandled: () -> Unit = {},
     openPrivateAlert: Boolean = false,
@@ -82,19 +83,17 @@ internal fun LAbelApp(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(Tab.Home) }
     var showPlayer by remember { mutableStateOf(false) }
-    var watchMode by rememberSaveable { mutableStateOf(false) }
-
     fun showWatch() {
         showPlayer = false
         SpaceGallery.close()
         Navigator.clear()
-        watchMode = true
+        onWatchModeChange(true)
     }
 
     fun showMusic() {
         watch.closeRoutes()
         watch.pauseFeeds()
-        watchMode = false
+        onWatchModeChange(false)
     }
 
     LaunchedEffect(sharedWatchLink) {
@@ -147,9 +146,8 @@ internal fun LAbelApp(
         }
     }
     val glass = rememberGlassState()
-    val sampleScrollingPanels by remember {
-        derivedStateOf { AppSettings.glassEffectsEnabled && AppSettings.glassStyle.enhanced }
-    }
+    val appearance = LocalAppearance.current
+    val sampleScrollingPanels = appearance.glassEffectsEnabled && appearance.glassStyle.enhanced
     val glassOnScrollingPanels = sampleScrollingPanels &&
         Build.VERSION.SDK_INT >= 33 && LocalView.current.isHardwareAccelerated
     var dockHeightPx by remember { mutableIntStateOf(0) }
@@ -195,7 +193,7 @@ internal fun LAbelApp(
 
             // Extra backdrop sampling on scrolling screens is opt-in.
             CompositionLocalProvider(
-                LocalGlassState provides if (glassOnScrollingPanels) glass else null,
+                LocalGlassState provides if (glassOnScrollingPanels || (watchMode && watch.settingsOpen)) glass else null,
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground
             ) {
                 Column(
@@ -213,7 +211,11 @@ internal fun LAbelApp(
                     }
 
                     if (watchMode) {
-                        WatchScreen(watch, ::showMusic, Modifier.weight(1f))
+                        WatchScreen(watch, ::showMusic, onPlayMusic = { song ->
+                            showMusic()
+                            PlayerController.playQueue(listOf(song), 0)
+                            showPlayer = true
+                        }, modifier = Modifier.weight(1f))
                     } else Box(
                         modifier = Modifier
                             .weight(1f)
@@ -260,7 +262,7 @@ internal fun LAbelApp(
                                 }
 
                                 DetailPage.SettingsPage -> Surface(modifier = pageModifier) {
-                                    SettingsScreen(onBack = { Navigator.back() })
+                                    SettingsScreen(watch, onBack = { Navigator.back() })
                                 }
 
                                 DetailPage.SoundPage -> Surface(modifier = pageModifier) {
@@ -318,13 +320,8 @@ internal fun LAbelApp(
                     visible = playerVisible,
                     onClose = { showPlayer = false },
                     onWatch = { song ->
-                        (watchLink(song.id) as? WatchLink.Video)?.let { link ->
-                            showWatch()
-                            watch.play(
-                                WatchVideo(link.id, song.title, song.artist),
-                                start = (PlayerController.position() / 1_000).toInt().coerceAtLeast(0)
-                            )
-                        }
+                        showWatch()
+                        watch.exploreArtist(song)
                     }
                 )
             }

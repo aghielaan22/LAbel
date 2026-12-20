@@ -51,8 +51,9 @@ fun rememberGlassState(): GlassBackdrop {
 
 /** Marks this area as the background that nearby glass panels will blur. */
 fun Modifier.glassSource(state: GlassBackdrop): Modifier = composed {
+    val appearance = LocalAppearance.current
     when {
-        !AppSettings.glassEffectsEnabled -> this
+        !appearance.glassEffectsEnabled -> this
         !androidx.compose.ui.platform.LocalView.current.isHardwareAccelerated -> this
         Build.VERSION.SDK_INT < 33 -> this.hazeSource(state.haze)
         else -> this.onGloballyPositioned { state.origin = it.positionInWindow() }
@@ -69,17 +70,18 @@ fun Modifier.glassSource(state: GlassBackdrop): Modifier = composed {
  * With liquid glass switched off, it becomes a plain solid panel.
  */
 fun Modifier.glassPanel(shape: Shape, blur: Dp? = null): Modifier = composed {
+    val appearance = LocalAppearance.current
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.background.luminance() < 0.5f
 
-    if (!AppSettings.glassEffectsEnabled) {
+    if (!appearance.glassEffectsEnabled) {
         return@composed this
             .clip(shape)
             .background(scheme.surfaceContainerHigh, shape)
     }
 
     val state = LocalGlassState.current
-    val style = AppSettings.glassStyle
+    val style = appearance.glassStyle
     val hardware = androidx.compose.ui.platform.LocalView.current.isHardwareAccelerated
     val tint = if (dark) lerp(scheme.surface, scheme.surfaceContainerHigh, 0.55f)
         else lerp(scheme.surface, scheme.primaryContainer, 0.16f)
@@ -121,7 +123,8 @@ fun Modifier.glassPanel(shape: Shape, blur: Dp? = null): Modifier = composed {
 /** Song-colored gradients cached until the palette or screen size changes. */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier) {
-    if (!AppSettings.glassEffectsEnabled) return
+    val appearance = LocalAppearance.current
+    if (!appearance.glassEffectsEnabled) return
 
     val scheme = MaterialTheme.colorScheme
     Canvas(

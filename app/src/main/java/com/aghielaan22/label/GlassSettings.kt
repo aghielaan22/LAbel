@@ -34,76 +34,80 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun GlassSettings() {
+    SettingsGroup("Liquid Glass") { GlassControls() }
+}
+
+@Composable
+internal fun GlassControls() {
+    val appearance = LocalAppearance.current
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val style = AppSettings.glassStyle
+    val style = appearance.glassStyle
     val supportsShader = Build.VERSION.SDK_INT >= 33 && LocalView.current.isHardwareAccelerated
     val chosen = GlassPreset.entries.firstOrNull { it.style == style }
     fun select(preset: GlassPreset) {
-        AppSettings.updateGlassStyle(preset.style)
-        AppSettings.saveGlassStyle()
+        appearance.updateGlassStyle(preset.style)
+        appearance.saveGlassStyle()
     }
     DisposableEffect(Unit) {
-        onDispose { AppSettings.saveGlassStyle() }
+        onDispose { appearance.saveGlassStyle() }
     }
 
-    SettingsGroup("Liquid Glass") {
-        SwitchRow(
-            title = "Liquid Glass",
-            description = "Glass panels across LAbel.",
-            checked = AppSettings.glassEnabled,
-            onCheckedChange = AppSettings::updateGlassEnabled
+    SwitchRow(
+        title = "Liquid Glass",
+        description = "Glass panels in this mode.",
+        checked = appearance.glassEnabled,
+        onCheckedChange = appearance::updateGlassEnabled
+    )
+    if (appearance.glassEnabled) {
+        ChoiceSetting(
+            title = "Glass preset",
+            description = when {
+                appearance.batterySaver -> "Battery Saver is pausing glass effects."
+                !supportsShader -> "This device uses frosted glass. Lens effects need Android 13 and hardware acceleration."
+                chosen == null -> "Custom"
+                else -> null
+            },
+            selected = chosen,
+            options = GlassPreset.entries.map { it to it.label },
+            onSelect = { it?.let(::select) }
         )
-        if (AppSettings.glassEnabled) {
-            ChoiceSetting(
-                title = "Glass preset",
-                description = when {
-                    AppSettings.batterySaver -> "Battery Saver is pausing glass effects."
-                    !supportsShader -> "This device uses frosted glass. Lens effects need Android 13 and hardware acceleration."
-                    chosen == null -> "Custom"
-                    else -> null
-                },
-                selected = chosen,
-                options = GlassPreset.entries.map { it to it.label },
-                onSelect = { it?.let(::select) }
-            )
-            GlassPreview(Modifier.padding(horizontal = 16.dp))
-            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(start = 8.dp)) {
-                Text(if (expanded) "Hide fine-tuning" else "Fine-tune glass")
-            }
+        GlassPreview(Modifier.padding(horizontal = 16.dp))
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(start = 8.dp)) {
+            Text(if (expanded) "Hide fine-tuning" else "Fine-tune glass")
+        }
 
-            if (expanded) {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    GlassSlider("Transparency", style.transparency) {
-                        AppSettings.updateGlassStyle(AppSettings.glassStyle.copy(transparency = it))
-                    }
-                    GlassSlider("Blur", style.blur) {
-                        AppSettings.updateGlassStyle(AppSettings.glassStyle.copy(blur = it))
-                    }
-                    GlassSlider("Refraction", style.refraction, supportsShader) {
-                        AppSettings.updateGlassStyle(AppSettings.glassStyle.copy(refraction = it))
-                    }
-                    GlassSlider("Edge brightness", style.edgeIntensity) {
-                        AppSettings.updateGlassStyle(AppSettings.glassStyle.copy(edgeIntensity = it))
-                    }
-                    GlassSlider("Edge width", style.edgeWidth) {
-                        AppSettings.updateGlassStyle(AppSettings.glassStyle.copy(edgeWidth = it))
-                    }
-                    GlassSlider("Surface sheen", style.sheen) {
-                        AppSettings.updateGlassStyle(AppSettings.glassStyle.copy(sheen = it))
-                    }
-                    GlassSlider("Colour split", style.dispersion, supportsShader) {
-                        AppSettings.updateGlassStyle(AppSettings.glassStyle.copy(dispersion = it))
-                    }
+        if (expanded) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                GlassSlider("Transparency", style.transparency) {
+                    appearance.updateGlassStyle(appearance.glassStyle.copy(transparency = it))
                 }
-                SwitchRow(
-                    title = "High-quality glass",
-                    description = "Adds extra blur samples and live refraction to scrolling panels. Uses more GPU power.",
-                    checked = style.enhanced,
-                    enabled = supportsShader
-                ) {
-                    AppSettings.updateGlassStyle(AppSettings.glassStyle.copy(enhanced = it))
-                    AppSettings.saveGlassStyle()
+                GlassSlider("Blur", style.blur) {
+                    appearance.updateGlassStyle(appearance.glassStyle.copy(blur = it))
                 }
+                GlassSlider("Refraction", style.refraction, supportsShader) {
+                    appearance.updateGlassStyle(appearance.glassStyle.copy(refraction = it))
+                }
+                GlassSlider("Edge brightness", style.edgeIntensity) {
+                    appearance.updateGlassStyle(appearance.glassStyle.copy(edgeIntensity = it))
+                }
+                GlassSlider("Edge width", style.edgeWidth) {
+                    appearance.updateGlassStyle(appearance.glassStyle.copy(edgeWidth = it))
+                }
+                GlassSlider("Reflection and sheen", style.sheen) {
+                    appearance.updateGlassStyle(appearance.glassStyle.copy(sheen = it))
+                }
+                GlassSlider("Colour split", style.dispersion, supportsShader) {
+                    appearance.updateGlassStyle(appearance.glassStyle.copy(dispersion = it))
+                }
+            }
+            SwitchRow(
+                title = "High-quality glass",
+                description = "Adds extra blur samples and live refraction to scrolling panels. Uses more GPU power.",
+                checked = style.enhanced,
+                enabled = supportsShader
+            ) {
+                appearance.updateGlassStyle(appearance.glassStyle.copy(enhanced = it))
+                appearance.saveGlassStyle()
             }
         }
     }
@@ -111,6 +115,7 @@ internal fun GlassSettings() {
 
 @Composable
 private fun GlassSlider(label: String, value: Float, enabled: Boolean = true, onChange: (Float) -> Unit) {
+    val appearance = LocalAppearance.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.titleSmall)
         Text("${(value * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
@@ -118,7 +123,7 @@ private fun GlassSlider(label: String, value: Float, enabled: Boolean = true, on
     Slider(
         value = value,
         onValueChange = onChange,
-        onValueChangeFinished = AppSettings::saveGlassStyle,
+        onValueChangeFinished = appearance::saveGlassStyle,
         enabled = enabled
     )
 }

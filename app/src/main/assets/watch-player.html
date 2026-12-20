@@ -12,6 +12,7 @@ iframe{border:0}
 <body>
 <div id="player"></div>
 <script>
+const allowedVideo = "__VIDEO_ID__";
 let player;
 let ready = false;
 let played = false;
@@ -21,21 +22,39 @@ function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
         width: '100%',
         height: '100%',
-        videoId: '__VIDEO_ID__',
+        videoId: allowedVideo,
         playerVars: {
             origin: location.origin,
             start: __START_SECONDS__,
-            playsinline: 1
+            playsinline: 1,
+            rel: 0,
+            autoplay: __AUTOPLAY__
         },
         events: {
             onReady: function () { ready = true; },
             onStateChange: function (event) {
+                if (event.data === 1 || event.data === 3) {
+                    const current = new URL(event.target.getVideoUrl(), location.href).searchParams.get('v');
+                    if (current && current !== allowedVideo) {
+                        error = -2;
+                        event.target.stopVideo();
+                        return;
+                    }
+                }
                 state = event.data;
                 if (state === 1) played = true;
             },
             onError: function (event) { error = event.data; }
         }
     });
+}
+function labelWatchToggle() {
+    if (!ready || error !== 0) return;
+    if (state === 1 || state === 3) {
+        player.pauseVideo();
+    } else {
+        player.playVideo();
+    }
 }
 function labelWatchStatus() {
     return {

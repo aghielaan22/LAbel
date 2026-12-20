@@ -1,6 +1,11 @@
 package com.aghielaan22.label
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -28,7 +33,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+internal fun SettingsScreen(watch: WatchState, openWatchControls: Boolean = false, onBack: () -> Unit) {
+    var watchControls by rememberSaveable { mutableStateOf(openWatchControls) }
+    var sound by rememberSaveable { mutableStateOf(false) }
+    if (sound) {
+        SoundScreen(onBack = { sound = false })
+        return
+    }
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
@@ -48,112 +59,122 @@ fun SettingsScreen(onBack: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize()) {
         PageHeader(title = "Settings", onBack = onBack)
 
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !watchControls, onClick = { watchControls = false }, label = { Text("General and Music") })
+            FilterChip(selected = watchControls, onClick = { watchControls = true }, label = { Text("Watch") })
+        }
+        val scroll = rememberScrollState()
+        LaunchedEffect(watchControls) { scroll.scrollTo(0) }
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 16.dp)
         ) {
-            SettingsGroup("Appearance") {
-                ChoiceSetting(
-                    title = "Brightness",
-                    description = null,
-                    options = ThemeMode.entries.map { it to it.label },
-                    selected = AppSettings.themeMode
-                ) { AppSettings.updateThemeMode(it) }
-                LauncherIconPicker()
-                ThemePicker()
-                SwitchRow(
-                    title = "Music-reactive glow",
-                    description = "Bass gently pulses behind the artwork in Now Playing.",
-                    checked = AppSettings.musicReactiveGlow
-                ) { AppSettings.updateMusicReactiveGlow(it) }
-            }
+            if (watchControls) {
+                WatchSettingsControls(watch)
+            } else {
+                SettingsGroup("Appearance") {
+                    ChoiceSetting(
+                        title = "Brightness",
+                        description = null,
+                        options = ThemeMode.entries.map { it to it.label },
+                        selected = AppSettings.themeMode
+                    ) { AppSettings.updateThemeMode(it) }
+                    LauncherIconPicker()
+                    ThemePicker()
+                    SwitchRow(
+                        title = "Music-reactive glow",
+                        description = "Bass gently pulses behind the artwork in Now Playing.",
+                        checked = AppSettings.musicReactiveGlow
+                    ) { AppSettings.updateMusicReactiveGlow(it) }
+                }
 
-            SettingsGroup("Performance") {
-                SwitchRow(
-                    title = "Battery Saver",
-                    description = "Uses simpler visuals and skips next-track prefetching.",
-                    checked = AppSettings.batterySaver,
-                    onCheckedChange = AppSettings::updateBatterySaver
-                )
-            }
+                SettingsGroup("Performance") {
+                    SwitchRow(
+                        title = "Battery Saver",
+                        description = "Uses simpler visuals and skips next-track prefetching.",
+                        checked = AppSettings.batterySaver,
+                        onCheckedChange = AppSettings::updateBatterySaver
+                    )
+                }
 
-            GlassSettings()
+                GlassSettings()
 
-            SettingsGroup("Studio chat") {
-                SwitchRow(
-                    title = "Chat banners",
-                    description = "Show new Studio and private-session messages while LAbel is open.",
-                    checked = AppSettings.chatBanners,
-                    onCheckedChange = AppSettings::updateChatBanners
-                )
-            }
+                SettingsGroup("Studio chat") {
+                    SwitchRow(
+                        title = "Chat banners",
+                        description = "Show new Studio and private-session messages while LAbel is open.",
+                        checked = AppSettings.chatBanners,
+                        onCheckedChange = AppSettings::updateChatBanners
+                    )
+                }
 
-            SettingsGroup("Playback") {
-                ChoiceSetting(
-                    title = "Streaming quality",
-                    description = "Applies to songs that start playing after you change it.",
-                    options = AudioQuality.entries.map { it to it.label },
-                    selected = AppSettings.audioQuality
-                ) { AppSettings.updateAudioQuality(it) }
-                ChoiceSetting(
-                    title = "Fade between songs",
-                    description = "Each song fades out at its end and the next one fades in.",
-                    options = listOf(0 to "Off", 2 to "2 s", 4 to "4 s", 6 to "6 s"),
-                    selected = PlaybackSettings.fadeSeconds
-                ) { PlaybackSettings.updateFadeSeconds(it) }
-                SwitchRow(
-                    title = "Autoplay similar songs",
-                    description = "When the queue is about to run out, keep playing songs similar to the last one.",
-                    checked = AppSettings.autoplay
-                ) { AppSettings.updateAutoplay(it) }
-            }
+                SettingsGroup("Playback") {
+                    ChoiceSetting(
+                        title = "Streaming quality",
+                        description = "Applies to songs that start playing after you change it.",
+                        options = AudioQuality.entries.map { it to it.label },
+                        selected = AppSettings.audioQuality
+                    ) { AppSettings.updateAudioQuality(it) }
+                    ChoiceSetting(
+                        title = "Fade between songs",
+                        description = "Each song fades out at its end and the next one fades in.",
+                        options = listOf(0 to "Off", 2 to "2 s", 4 to "4 s", 6 to "6 s"),
+                        selected = PlaybackSettings.fadeSeconds
+                    ) { PlaybackSettings.updateFadeSeconds(it) }
+                    SwitchRow(
+                        title = "Autoplay similar songs",
+                        description = "When the queue is about to run out, keep playing songs similar to the last one.",
+                        checked = AppSettings.autoplay
+                    ) { AppSettings.updateAutoplay(it) }
+                }
 
-            SettingsGroup("Sound") {
-                ListItem(
-                    modifier = Modifier.clickable { Navigator.open(DetailPage.SoundPage) },
-                    colors = transparent,
-                    headlineContent = { Text("Equalizer and sound") },
-                    supportingContent = { Text("Equalizer, loudness boost and skip silence") }
-                )
-            }
+                SettingsGroup("Sound") {
+                    ListItem(
+                        modifier = Modifier.clickable { sound = true },
+                        colors = transparent,
+                        headlineContent = { Text("Equalizer and sound") },
+                        supportingContent = { Text("Equalizer, loudness boost and skip silence") }
+                    )
+                }
 
-            AudioCacheSettings()
-            PlaybackDiagnosticsSettings()
+                AudioCacheSettings()
+                PlaybackDiagnosticsSettings()
 
-            SettingsGroup("Data") {
-                ListItem(
-                    modifier = Modifier.clickable { confirmClearSearches = true },
-                    colors = transparent,
-                    headlineContent = { Text("Clear search history") },
-                    supportingContent = { Text("${SearchHistoryRepository.recent.size} saved") }
-                )
-                ListItem(
-                    modifier = Modifier.clickable { confirmClearPlays = true },
-                    colors = transparent,
-                    headlineContent = { Text("Clear recently played") },
-                    supportingContent = { Text("${HistoryRepository.recentSongs.size} saved") }
-                )
-            }
+                SettingsGroup("Data") {
+                    ListItem(
+                        modifier = Modifier.clickable { confirmClearSearches = true },
+                        colors = transparent,
+                        headlineContent = { Text("Clear search history") },
+                        supportingContent = { Text("${SearchHistoryRepository.recent.size} saved") }
+                    )
+                    ListItem(
+                        modifier = Modifier.clickable { confirmClearPlays = true },
+                        colors = transparent,
+                        headlineContent = { Text("Clear recently played") },
+                        supportingContent = { Text("${HistoryRepository.recentSongs.size} saved") }
+                    )
+                }
 
-            SettingsGroup("Backup") {
-                BackupSection()
-            }
-            ScrobbleSettings()
-            UpdatesSettings()
+                SettingsGroup("Backup") {
+                    BackupSection()
+                }
+                ScrobbleSettings()
+                UpdatesSettings()
 
-            SettingsGroup("About") {
-                ListItem(
-                    colors = transparent,
-                    headlineContent = { Text("Version") },
-                    supportingContent = { Text(version) }
-                )
-                ListItem(
-                    modifier = Modifier.clickable { showAbout = true },
-                    colors = transparent,
-                    headlineContent = { Text("About LAbel") },
-                    supportingContent = { Text("Credits and licenses") }
-                )
+                SettingsGroup("About") {
+                    ListItem(
+                        colors = transparent,
+                        headlineContent = { Text("Version") },
+                        supportingContent = { Text(version) }
+                    )
+                    ListItem(
+                        modifier = Modifier.clickable { showAbout = true },
+                        colors = transparent,
+                        headlineContent = { Text("About LAbel") },
+                        supportingContent = { Text("Credits and licenses") }
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
         }

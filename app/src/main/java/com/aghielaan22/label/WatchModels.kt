@@ -19,10 +19,12 @@ internal data class WatchVideo(
     val image: String? = null,
     val duration: Long = 0,
     val publishedAt: Long = 0,
-    val live: Boolean = false
+    val live: Boolean = false,
+    val deviceUri: String? = null,
+    val kind: WatchKind? = null
 ) {
     val url get() = "https://www.youtube.com/watch?v=$id"
-    val thumbnail get() = image ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+    val thumbnail get() = if (deviceUri != null) null else image ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
 }
 
 internal data class WatchChannel(val url: String, val name: String, val image: String? = null)
@@ -53,6 +55,12 @@ internal fun watchLink(input: String): WatchLink? {
     }
 }
 
+internal fun watchPlaylistId(input: String): String? = when (val link = watchLink(input)) {
+    is WatchLink.Playlist -> link.id
+    is WatchLink.Video -> link.playlistId
+    else -> null
+}
+
 private fun parseWatchUrl(raw: String): WatchLink? {
     val uri = try { URI(raw) } catch (_: Exception) { return null }
     if (uri.port != -1 || uri.userInfo != null) return null
@@ -64,7 +72,7 @@ private fun parseWatchUrl(raw: String): WatchLink? {
     val videoId = when {
         host == "youtu.be" -> path.singleOrNull()
         first == "watch" && path.size == 1 -> params["v"]
-        first in setOf("shorts", "live", "embed") && path.size == 2 -> path[1]
+        first in setOf("live", "embed") && path.size == 2 -> path[1]
         else -> null
     }
     val playlistId = params["list"]?.takeIf(playlistIdPattern::matches)
@@ -92,31 +100,4 @@ private fun parseWatchTime(input: String?): Int {
     val (_, hours, mins, secs) = parts.groupValues
     return ((hours.toIntOrNull() ?: 0) * 3600 + (mins.toIntOrNull() ?: 0) * 60 +
         (secs.toIntOrNull() ?: 0)).coerceAtMost(604_800)
-}
-
-internal fun watchPicks(
-    results: List<List<WatchVideo>>,
-    watched: Set<String>,
-    blocked: Set<String>,
-    limit: Int = 24
-): List<WatchVideo> {
-    if (limit <= 0) return emptyList()
-    val seen = HashSet<String>()
-    val counts = HashMap<String, Int>()
-    val picks = mutableListOf<WatchVideo>()
-    val ranks = results.maxOfOrNull { it.size } ?: 0
-    for (rank in 0 until ranks) {
-        for (group in results) {
-            val video = group.getOrNull(rank) ?: continue
-            if (video.id in watched || video.id in blocked || video.id in seen) continue
-            val creator = video.channelUrl ?: video.creator.lowercase(Locale.ROOT).trim()
-            val count = counts.getOrDefault(creator, 0)
-            if (creator.isNotBlank() && count >= 3) continue
-            counts[creator] = count + 1
-            seen.add(video.id)
-            picks.add(video)
-            if (picks.size >= limit) return picks
-        }
-    }
-    return picks
 }

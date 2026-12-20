@@ -2,4 +2,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="label_scrobble.xml" />
     <exclude domain="sharedpref" path="label_private_push.xml" />
+    <exclude domain="sharedpref" path="lastfm_private.xml" />
+    <exclude domain="sharedpref" path="watch_scrobble.xml" />
+    <exclude domain="sharedpref" path="watch_lastfm_private.xml" />
 </full-backup-content>

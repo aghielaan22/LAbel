@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun ThemePicker() {
+    val appearance = LocalAppearance.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -38,7 +39,7 @@ fun ThemePicker() {
     ) {
         Text("Color theme", style = MaterialTheme.typography.titleSmall)
         Text(
-            text = "Changes the look of the whole app.",
+            text = "Changes the look of this mode.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -49,7 +50,7 @@ fun ThemePicker() {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AppTheme.entries.forEach { theme ->
-                val selected = AppSettings.appTheme == theme
+                val selected = appearance.appTheme == theme
                 val seedScheme = theme.seed?.let {
                     colorSchemeFromSeed(it, dark = true, amoled = theme.amoled)
                 }
@@ -68,7 +69,7 @@ fun ThemePicker() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { AppSettings.updateAppTheme(theme) }
+                        .clickable { appearance.updateAppTheme(theme) }
                         .padding(6.dp)
                 ) {
                     Box(

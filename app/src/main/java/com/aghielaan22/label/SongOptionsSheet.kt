@@ -123,8 +123,8 @@ fun SongOptionsSheet(
 
             }
 
-            if (onWatch != null && watchLink(song.id) is WatchLink.Video) {
-                SheetAction("Watch video", Icons.Default.SmartDisplay) {
+            if (onWatch != null && song.artist.isNotBlank()) {
+                SheetAction("Explore this artist", Icons.Default.SmartDisplay) {
                     onDismiss()
                     onWatch()
                 }

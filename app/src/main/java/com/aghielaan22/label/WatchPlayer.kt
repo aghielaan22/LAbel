@@ -8,6 +8,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -21,6 +22,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,7 +32,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +49,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,9 +78,33 @@ internal fun openWatchExternal(context: Context, url: String): Boolean = try {
 }
 
 @Composable
-internal fun WatchPlayer(route: WatchRoute.Player, store: WatchStore) {
+internal fun WatchEmbeddedPlayer(
+    route: WatchRoute.Player,
+    store: WatchStore,
+    autoplay: Boolean,
+    compact: Boolean,
+    onMinimize: () -> Unit,
+    onExpand: () -> Unit,
+    onClose: () -> Unit,
+    onPlaybackSample: (Boolean) -> Unit,
+    onPosition: (Int) -> Unit,
+    onFinished: () -> Unit
+) {
     var retry by remember(route.video.id) { mutableIntStateOf(0) }
     var resumeAt by rememberSaveable(route.video.id) { mutableIntStateOf(route.start) }
+    var playOnReopen by rememberSaveable(route.video.id) { mutableStateOf(autoplay) }
+    val latestFinished by rememberUpdatedState(onFinished)
+    val latestPlaybackSample by rememberUpdatedState(onPlaybackSample)
+    val latestPosition by rememberUpdatedState(onPosition)
+    var fullscreenBySwipe by rememberSaveable(route.video.id) { mutableStateOf(false) }
+    val centerSwipe by rememberUpdatedState<(Boolean) -> Unit> { swipedUp ->
+        if (!compact) {
+            if (swipedUp && WatchPreferences.swipeToFullscreen) fullscreenBySwipe = true
+            else if (!swipedUp && WatchPreferences.swipeToMini) {
+                if (fullscreenBySwipe) fullscreenBySwipe = false else onMinimize()
+            }
+        }
+    }
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) {
@@ -84,80 +119,133 @@ internal fun WatchPlayer(route: WatchRoute.Player, store: WatchStore) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        Box(
-            Modifier.fillMaxWidth().height((maxWidth * 9f / 16f).coerceAtLeast(200.dp))
-                .background(androidx.compose.ui.graphics.Color.Black),
-            contentAlignment = Alignment.Center
-        ) {
-            if (!resumed) return@Box
-            key(route.video.id, retry) {
-                val start = remember { resumeAt }
-                val video by rememberUpdatedState(route.video)
-                var ready by remember { mutableStateOf(false) }
-                var error by remember { mutableStateOf<String?>(null) }
-                var fullscreen by remember { mutableStateOf(false) }
-                var openFailure by remember { mutableStateOf(false) }
-                val session = remember {
-                    WatchWebSession(
-                        onError = { error = it },
-                        onFullscreen = { fullscreen = it },
-                        onStatus = { status ->
-                            ready = status.optBoolean("ready")
-                            val code = status.optInt("error")
-                            if (code != 0) error = playerError(code)
-                            if (status.optBoolean("played")) {
-                                val ended = status.optInt("state") == 0
-                                val seconds = status.optInt("seconds")
-                                resumeAt = if (ended) 0 else seconds
-                                if (ended || seconds > 0) store.setProgress(video, seconds, ended)
+    if (!resumed) return
+    key(route.video.id, retry) {
+        val video by rememberUpdatedState(route.video)
+        var reportedEnd by remember { mutableStateOf(false) }
+        var ready by remember { mutableStateOf(false) }
+        var error by remember { mutableStateOf<String?>(null) }
+        var fullscreen by remember { mutableStateOf(false) }
+        var openFailure by remember { mutableStateOf(false) }
+        val session = remember {
+            WatchWebSession(
+                onError = { error = it },
+                onFullscreen = { fullscreen = it },
+                onCenterSwipe = { up -> centerSwipe(up) },
+                appFullscreen = { fullscreenBySwipe },
+                onStatus = { status ->
+                    ready = status.optBoolean("ready")
+                    val code = status.optInt("error")
+                    if (code != 0) error = playerError(code)
+                    latestPlaybackSample(resumed && ready && code == 0 && status.optInt("state", -1) == 1)
+                    if (code == 0 && ready && status.optBoolean("played")) {
+                        val playerState = status.optInt("state", -1)
+                        val seconds = status.optInt("seconds").coerceAtLeast(0)
+                        latestPosition(seconds)
+                        when (playerState) {
+                            0 -> if (!reportedEnd) {
+                                val shouldAdvance = playOnReopen && WatchPreferences.playNext
+                                reportedEnd = true
+                                playOnReopen = false
+                                resumeAt = 0
+                                store.setProgress(video, seconds, true)
+                                if (resumed && shouldAdvance) latestFinished()
+                            }
+                            1, 2 -> {
+                                reportedEnd = false
+                                playOnReopen = playerState == 1
+                                if (!video.live) {
+                                    resumeAt = seconds
+                                    store.setProgress(video, seconds, false)
+                                }
                             }
                         }
-                    )
-                }
-
-                BackHandler(enabled = fullscreen) { session.leaveFullscreen() }
-                LaunchedEffect(ready) {
-                    if (!ready) {
-                        delay(18_000)
-                        if (!ready && error == null) error = "The video player didn’t connect."
                     }
                 }
-                LaunchedEffect(session, error, AppSettings.batterySaver) {
-                    if (error == null) {
-                        while (true) {
-                            session.poll()
-                            delay(if (AppSettings.batterySaver) 5_000L else 2_000L)
-                        }
-                    }
-                }
-                DisposableEffect(session) {
-                    onDispose { session.close() }
-                }
+            )
+        }
 
-                if (error == null) {
-                    if (!ready) CircularProgressIndicator(color = androidx.compose.ui.graphics.Color.White)
-                    AndroidView(
-                        factory = { session.create(it, route.video.id, start) },
-                        modifier = Modifier.fillMaxSize(),
-                        onRelease = { session.close() }
-                    )
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(16.dp)
+        BackHandler(enabled = fullscreen) { session.leaveFullscreen() }
+        LaunchedEffect(ready) {
+            if (!ready) {
+                delay(18_000)
+                if (!ready && error == null) error = "The video player didn’t connect."
+            }
+        }
+        LaunchedEffect(session, error, AppSettings.appearance.batterySaver) {
+            if (error == null) {
+                while (true) {
+                    session.poll()
+                    delay(if (AppSettings.appearance.batterySaver) 5_000L else 1_500L)
+                }
+            }
+        }
+        DisposableEffect(session) {
+            onDispose { session.close() }
+        }
+        val viewport = remember(session) {
+            movableContentOf<Modifier> { modifier ->
+                AndroidView(
+                    factory = { session.create(it, route.video.id, resumeAt, playOnReopen) },
+                    modifier = modifier,
+                    onRelease = session::release
+                )
+            }
+        }
+        if (compact) {
+            WatchMiniBar(video.title, playOnReopen && error == null, onExpand, session::togglePlayback, onClose) {
+                Box(
+                    Modifier.width(120.dp).height(68.dp).clipToBounds()
+                        .background(androidx.compose.ui.graphics.Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (error == null) viewport(Modifier.fillMaxSize().watchCompactViewport())
+                    if (!ready && error == null) CircularProgressIndicator()
+                    // The compact preview expands on tap. Transport lives in the mini-player controls.
+                    Box(Modifier.matchParentSize().clickable(onClick = onExpand))
+                }
+            }
+        } else if (fullscreenBySwipe && error == null) {
+            WatchFullscreenDialog(aspectRatio = null, onDismiss = { fullscreenBySwipe = false }) {
+                viewport(Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize()) {
+                    if (!ready) CircularProgressIndicator(Modifier.align(Alignment.Center),
+                        color = androidx.compose.ui.graphics.Color.White)
+                    IconButton(
+                        onClick = { fullscreenBySwipe = false },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
                     ) {
-                        Text(error.orEmpty(), color = androidx.compose.ui.graphics.Color.White,
-                            style = MaterialTheme.typography.bodyMedium)
-                        Row {
-                            TextButton(onClick = { retry++ }) { Text("Retry") }
-                            TextButton(onClick = {
-                                openFailure = !openWatchExternal(context, route.video.url)
-                            }) { Text("Open in YouTube") }
+                        Icon(Icons.Default.FullscreenExit, "Exit fullscreen", tint = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+            }
+        } else {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier.fillMaxWidth().height((maxWidth * 9f / 16f).coerceAtLeast(200.dp))
+                        .background(androidx.compose.ui.graphics.Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (error == null) {
+                        viewport(Modifier.fillMaxSize())
+                        if (!ready) CircularProgressIndicator(color = androidx.compose.ui.graphics.Color.White)
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(error.orEmpty(), color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.bodyMedium)
+                            Row {
+                                TextButton(onClick = { retry++ }) { Text("Retry") }
+                                TextButton(onClick = {
+                                    openFailure = !openWatchExternal(context, route.video.url)
+                                }) { Text("Open in YouTube") }
+                            }
+                            if (openFailure) Text("No browser or YouTube app is available.",
+                                color = androidx.compose.ui.graphics.Color.White)
                         }
-                        if (openFailure) Text("No browser or YouTube app is available.",
-                            color = androidx.compose.ui.graphics.Color.White)
                     }
                 }
             }
@@ -165,7 +253,24 @@ internal fun WatchPlayer(route: WatchRoute.Player, store: WatchStore) {
     }
 }
 
+/** Keep the embedded player’s full viewport while fitting its output inside the preview. */
+private fun Modifier.watchCompactViewport(): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val webWidth = maxOf(width, 280.dp.roundToPx())
+    val webHeight = maxOf(height, 200.dp.roundToPx())
+    val placeable = measurable.measure(Constraints.fixed(webWidth, webHeight))
+    val scale = minOf(width.toFloat() / webWidth, height.toFloat() / webHeight)
+    layout(width, height) {
+        placeable.placeWithLayer((width - webWidth) / 2, (height - webHeight) / 2) {
+            scaleX = scale
+            scaleY = scale
+        }
+    }
+}
+
 private fun playerError(code: Int): String = when (code) {
+    -2 -> "Open a new video from LAbel Watch to keep watching."
     100 -> "This video is private, removed, or unavailable."
     101, 150 -> "YouTube requires this video to be opened on its site."
     153 -> "YouTube couldn’t identify the embedded player."
@@ -175,6 +280,8 @@ private fun playerError(code: Int): String = when (code) {
 private class WatchWebSession(
     private val onError: (String) -> Unit,
     private val onFullscreen: (Boolean) -> Unit,
+    private val onCenterSwipe: (Boolean) -> Unit,
+    private val appFullscreen: () -> Boolean,
     private val onStatus: (JSONObject) -> Unit
 ) {
     private var web: WebView? = null
@@ -182,20 +289,48 @@ private class WatchWebSession(
     private var pendingPoll = false
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, id: String, seconds: Int): FrameLayout {
-        val frame = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
+    fun create(context: Context, id: String, seconds: Int, autoplay: Boolean): FrameLayout {
+        close()
+        val frame = object : FrameLayout(context) {
+            private var startX = 0f
+            private var startY = 0f
+            private var tracking = false
+
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                val handled = super.dispatchTouchEvent(event)
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        startX = event.x
+                        startY = event.y
+                        tracking = watchSwipeZone(startX, width.toFloat()) == WatchSwipeZone.Center
+                    }
+                    MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> tracking = false
+                    MotionEvent.ACTION_UP -> {
+                        val vertical = event.y - startY
+                        val distance = kotlin.math.abs(vertical)
+                        val minimum = resources.displayMetrics.density * WatchPreferences.gestureSensitivity.distanceDp
+                        if (tracking && distance >= minimum && distance > kotlin.math.abs(event.x - startX)) {
+                            onCenterSwipe(vertical < 0)
+                        }
+                        tracking = false
+                    }
+                }
+                return handled
+            }
+        }.apply { setBackgroundColor(Color.BLACK) }
         try {
             require(isWatchVideoId(id))
             val html = context.assets.open("watch-player.html").bufferedReader().use { it.readText() }
                 .replace("__VIDEO_ID__", id)
                 .replace("__START_SECONDS__", seconds.coerceAtLeast(0).toString())
+                .replace("__AUTOPLAY__", if (autoplay) "1" else "0")
             val browser = WebView(context)
             web = browser
             browser.setBackgroundColor(Color.TRANSPARENT)
             browser.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                mediaPlaybackRequiresUserGesture = true
+                mediaPlaybackRequiresUserGesture = false
                 allowFileAccess = false
                 allowContentAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -204,7 +339,7 @@ private class WatchWebSession(
             browser.webChromeClient = object : WebChromeClient() {
                 override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                     val activity = context.findWatchActivity()
-                    if (activity == null || restoreFullscreen != null || view.parent != null) {
+                    if (activity == null || appFullscreen() || restoreFullscreen != null || view.parent != null) {
                         callback.onCustomViewHidden()
                         return
                     }
@@ -250,8 +385,10 @@ private class WatchWebSession(
                 }
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    close()
-                    onError("The video player closed unexpectedly.")
+                    if (web === view) {
+                        close()
+                        onError("The video player closed unexpectedly.")
+                    }
                     return true
                 }
             }
@@ -272,11 +409,17 @@ private class WatchWebSession(
         if (pendingPoll) return
         pendingPoll = true
         view.evaluateJavascript("typeof labelWatchStatus === 'function' ? labelWatchStatus() : null") { response ->
-            pendingPoll = false
-            if (web === view && response != null && response.startsWith("{")) {
-                runCatching { JSONObject(response) }.onSuccess(onStatus)
+            if (web === view) {
+                pendingPoll = false
+                if (response != null && response.startsWith("{")) {
+                    runCatching { JSONObject(response) }.onSuccess(onStatus)
+                }
             }
         }
+    }
+
+    fun togglePlayback() {
+        web?.evaluateJavascript("if (typeof labelWatchToggle === 'function') labelWatchToggle()", null)
     }
 
     fun leaveFullscreen() {
@@ -286,16 +429,21 @@ private class WatchWebSession(
         onFullscreen(false)
     }
 
+    fun release(container: FrameLayout) {
+        if (web?.parent === container) close()
+    }
+
     fun close() {
         val view = web ?: return
         web = null
+        pendingPoll = false
         leaveFullscreen()
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
     }
 }
 
-private tailrec fun Context.findWatchActivity(): Activity? = when (this) {
+internal tailrec fun Context.findWatchActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findWatchActivity()
     else -> null

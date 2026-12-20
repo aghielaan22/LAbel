@@ -22,15 +22,22 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-object ListenBrainz {
+internal val ListenBrainz = ListenBrainzAccount("label_scrobble")
+internal val WatchListenBrainz = ListenBrainzAccount("watch_scrobble") { WatchPreferences.musicScrobbling }
 
-    private const val BASE = "https://api.listenbrainz.org/1"
-    private const val PREFS_NAME = "label_scrobble"
-    private const val KEY_ENABLED = "enabled"
-    private const val KEY_TOKEN = "token"
-    private const val KEY_USER = "user"
-    private const val KEY_PENDING = "pending"
-    private const val MAX_PENDING = 300
+internal class ListenBrainzAccount(
+    private val prefsName: String,
+    private val maySubmit: () -> Boolean = { true }
+) {
+
+    private companion object {
+        private const val BASE = "https://api.listenbrainz.org/1"
+        private const val KEY_ENABLED = "enabled"
+        private const val KEY_TOKEN = "token"
+        private const val KEY_USER = "user"
+        private const val KEY_PENDING = "pending"
+        private const val MAX_PENDING = 300
+    }
     private var userAgent = "LAbel (https://github.com/aghielaan22/LAbel)"
 
     private val client = OkHttpClient()
@@ -56,7 +63,7 @@ object ListenBrainz {
 
     fun init(context: Context) {
         if (prefs != null) return
-        val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val p = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         if (!version.isNullOrBlank()) userAgent = "LAbel/$version (https://github.com/aghielaan22/LAbel)"
         prefs = p
@@ -126,13 +133,13 @@ object ListenBrainz {
     }
 
     fun submitNowPlaying(song: Song) {
-        if (!enabled || !isConnected) return
+        if (!enabled || !isConnected || !maySubmit()) return
         val revision = session
         scope.launch { api.withLock { post(revision, "playing_now", listOf(payload(song, null))) } }
     }
 
     fun submitListen(song: Song, listenedAtSeconds: Long) {
-        if (!enabled || !isConnected) return
+        if (!enabled || !isConnected || !maySubmit()) return
         val revision = session
         scope.launch {
             api.withLock {
@@ -154,12 +161,13 @@ object ListenBrainz {
         }
     }
 
-    private fun retryPending() {
+    fun retryPending() {
+        if (!enabled || !isConnected || !maySubmit()) return
         val revision = session
         scope.launch { api.withLock { flushPending(revision) } }
     }
 
-    private fun isCurrent(revision: Int) = revision == session && enabled && isConnected
+    private fun isCurrent(revision: Int) = revision == session && enabled && isConnected && maySubmit()
 
     private fun request(path: String, authorization: String) = Request.Builder()
         .url(BASE + path)

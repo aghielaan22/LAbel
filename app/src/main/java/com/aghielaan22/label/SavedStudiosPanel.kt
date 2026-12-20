@@ -107,6 +107,8 @@ private fun StudiosDialog(client: PrivateSpaceClient, account: String, close: ()
     var entries by remember { mutableStateOf<List<SavedStudio>>(emptyList()) }
     var selected by remember { mutableStateOf<SavedStudio?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var selectedTracks by remember(selected?.id) { mutableStateOf(selected?.tracks?.map(Song::id)?.toSet().orEmpty()) }
+    var playlistSaved by remember(selected?.id) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -155,11 +157,23 @@ private fun StudiosDialog(client: PrivateSpaceClient, account: String, close: ()
                 } else {
                     if (item.note.isNotBlank()) Text(item.note)
                     LazyColumn(Modifier.heightIn(max = 275.dp)) {
-                        items(item.tracks) { track ->
-                            Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(track.artist, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                        items(item.tracks.distinctBy(Song::id), key = Song::id) { track ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Checkbox(track.id in selectedTracks, onCheckedChange = { checked ->
+                                    selectedTracks = if (checked) selectedTracks + track.id else selectedTracks - track.id
+                                    playlistSaved = false
+                                })
+                                Column {
+                                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.artist, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
                     }
+                    TextButton(enabled = selectedTracks.isNotEmpty() && !playlistSaved, onClick = {
+                        PlaylistRepository.createWithSongs(item.title, item.tracks.filter { it.id in selectedTracks })
+                        playlistSaved = true
+                    }) { Text(if (playlistSaved) "Saved to Music playlists" else "Save selected tracks as a playlist") }
                     if (StudioController.isGuest) Text("The host controls this Studio. Leave it to play the saved session on your phone.")
                     if (confirmRemove) {
                         Text("Remove this saved session for both partners?")

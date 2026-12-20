@@ -3,9 +3,15 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="label_scrobble.xml" />
         <exclude domain="sharedpref" path="label_private_push.xml" />
+        <exclude domain="sharedpref" path="lastfm_private.xml" />
+        <exclude domain="sharedpref" path="watch_scrobble.xml" />
+        <exclude domain="sharedpref" path="watch_lastfm_private.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="label_scrobble.xml" />
         <exclude domain="sharedpref" path="label_private_push.xml" />
+        <exclude domain="sharedpref" path="lastfm_private.xml" />
+        <exclude domain="sharedpref" path="watch_scrobble.xml" />
+        <exclude domain="sharedpref" path="watch_lastfm_private.xml" />
     </device-transfer>
 </data-extraction-rules>

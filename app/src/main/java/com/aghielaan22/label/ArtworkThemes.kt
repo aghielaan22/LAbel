@@ -47,6 +47,7 @@ import kotlinx.coroutines.CancellationException
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ArtworkThemeSettings() {
+    val appearance = LocalAppearance.current
     val context = LocalContext.current
     val browser = LocalUriHandler.current
     var preview by remember { mutableStateOf<String?>(null) }
@@ -61,9 +62,10 @@ internal fun ArtworkThemeSettings() {
     var message by remember { mutableStateOf<String?>(null) }
 
     fun select(url: String?) {
-        val old = AppSettings.themeArtwork
-        AppSettings.updateThemeArtwork(url)
-        if (old != url && old?.startsWith("content://") == true) {
+        val old = appearance.themeArtwork
+        appearance.updateThemeArtwork(url)
+        if (old != url && old?.startsWith("content://") == true &&
+            old != AppSettings.appearance.themeArtwork && old != AppSettings.appearance.themeArtwork) {
             runCatching {
                 context.contentResolver.releasePersistableUriPermission(
                     Uri.parse(old), Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -108,7 +110,7 @@ internal fun ArtworkThemeSettings() {
                 Text(if (galleryOpen) "Close gallery" else "Museum gallery")
             }
             TextButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Choose image") }
-            if (AppSettings.themeArtwork != null) TextButton(onClick = { select(null) }) { Text("Clear", maxLines = 1, softWrap = false) }
+            if (appearance.themeArtwork != null) TextButton(onClick = { select(null) }) { Text("Clear", maxLines = 1, softWrap = false) }
         }
         if (galleryOpen) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,24 +175,24 @@ internal fun ArtworkThemeSettings() {
             }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        AppSettings.themeArtwork?.let { selected ->
+        appearance.themeArtwork?.let { selected ->
             TextButton(onClick = { previewWork = null; preview = selected }) { Text("View full artwork") }
             SwitchRow(
                 title = "Fill screen",
                 description = "Crop the sides to fill the backdrop.",
-                checked = AppSettings.fillArtworkBackdrop,
-                onCheckedChange = AppSettings::updateFillArtworkBackdrop
+                checked = appearance.fillArtworkBackdrop,
+                onCheckedChange = appearance::updateFillArtworkBackdrop
             )
             Text("Artwork intensity")
-            Slider(value = AppSettings.themeArtworkStrength, onValueChange = AppSettings::updateThemeArtworkStrength)
+            Slider(value = appearance.themeArtworkStrength, onValueChange = appearance::updateThemeArtworkStrength)
         }
         FilterChip(
-            selected = AppSettings.customThemeHue != null,
-            onClick = { AppSettings.updateCustomThemeHue(if (AppSettings.customThemeHue == null) 230f else null) },
+            selected = appearance.customThemeHue != null,
+            onClick = { appearance.updateCustomThemeHue(if (appearance.customThemeHue == null) 230f else null) },
             label = { Text("Custom accent color") }
         )
-        AppSettings.customThemeHue?.let { hue ->
-            Slider(value = hue, valueRange = 0f..359f, onValueChange = { AppSettings.updateCustomThemeHue(it) })
+        appearance.customThemeHue?.let { hue ->
+            Slider(value = hue, valueRange = 0f..359f, onValueChange = { appearance.updateCustomThemeHue(it) })
         }
     }
 
@@ -227,13 +229,14 @@ private fun artworkModel(art: String): Any = if (art.startsWith("content://")) U
 
 @Composable
 internal fun ThemePaintingBackdrop() {
-    val painting = AppSettings.themeArtwork ?: return
-    val strength = AppSettings.themeArtworkStrength
+    val appearance = LocalAppearance.current
+    val painting = appearance.themeArtwork ?: return
+    val strength = appearance.themeArtworkStrength
     if (strength == 0f) return
     Box(Modifier.fillMaxSize()) {
         AsyncImage(
             model = artworkModel(painting), contentDescription = null, alpha = strength * 0.45f,
-            contentScale = if (AppSettings.fillArtworkBackdrop) ContentScale.Crop else ContentScale.Fit,
+            contentScale = if (appearance.fillArtworkBackdrop) ContentScale.Crop else ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.22f)))
