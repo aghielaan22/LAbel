@@ -51,6 +51,7 @@ object ListenTracker {
                 if (listenedMs >= threshold) {
                     counted = true
                     StatsRepository.recordPlay(current)
+                    com.aghielaan22.label.pet.ListenPetStore.recordListen(current, listenedMs)
                     ListenBrainz.submitListen(current, startedAtSeconds)
                     LastFm.scrobble(current, startedAtSeconds)
                 }
@@ -71,7 +72,10 @@ object ListenTracker {
 
     private fun finish() {
         val previous = song ?: return
-        if (listenedMs > 0L) StatsRepository.addListenTime(previous, listenedMs)
+        if (listenedMs > 0L) {
+            StatsRepository.addListenTime(previous, listenedMs)
+            com.aghielaan22.label.pet.ListenPetStore.addListenTime(listenedMs)
+        }
         if (!counted && listenedMs < 10_000L) StatsRepository.recordSkip(previous)
     }
 }

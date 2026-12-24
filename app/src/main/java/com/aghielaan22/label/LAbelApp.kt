@@ -60,11 +60,14 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Pets
+import com.aghielaan22.label.pet.PetScreen
 
 enum class Tab(val label: String, val icon: ImageVector, val dockLabel: String = label) {
     Home("Home", Icons.Default.Home),
     Search("Search", Icons.Default.Search),
     Studio("Studio", Icons.Default.Groups),
+    Pet("Pet", Icons.Default.Pets),
     PrivateSpace("Private Space", Icons.Default.Lock, dockLabel = "Space"),
     Library("Library", Icons.Default.Favorite)
 }
@@ -233,6 +236,10 @@ internal fun LAbelApp(
                                     Tab.Studio -> StudioScreen(onOpenPrivateSpace = {
                                         selectedTab = Tab.PrivateSpace
                                     })
+                                    Tab.Pet -> PetScreen(
+                                        isVisible = !watchMode && selectedTab == Tab.Pet &&
+                                            Navigator.current == null && !showPlayer && SpaceGallery.page == null
+                                    )
                                     Tab.PrivateSpace -> PrivateSpaceScreen()
                                     Tab.Library -> LibraryScreen()
                                 }

@@ -9,7 +9,8 @@ data class ParsedBackup(
     val playlists: List<Playlist>,
     val theme: ThemeMode?,
     val audioQuality: AudioQuality?,
-    val fadeSeconds: Int?
+    val fadeSeconds: Int?,
+    val petJson: String? = null
 )
 
 data class RestoreResult(val likedAdded: Int, val playlistsChanged: Int)
@@ -45,6 +46,7 @@ object BackupManager {
                     put("fadeSeconds", PlaybackSettings.fadeSeconds)
                 }
             )
+            put("pet", com.aghielaan22.label.pet.ListenPetStore.exportJsonObject())
         }
         return root.toString(2)
     }
@@ -89,7 +91,8 @@ object BackupManager {
                 audioQuality = AudioQuality.entries.firstOrNull {
                     it.name == settings?.optString("audioQuality")
                 },
-                fadeSeconds = settings?.optInt("fadeSeconds", -1)?.takeIf { it in listOf(0, 2, 4, 6) }
+                fadeSeconds = settings?.optInt("fadeSeconds", -1)?.takeIf { it in listOf(0, 2, 4, 6) },
+                petJson = root.optJSONObject("pet")?.toString()
             )
         } catch (e: JSONException) {
             throw IllegalArgumentException("This file isn't a valid LAbel backup.")
@@ -103,6 +106,13 @@ object BackupManager {
         backup.theme?.let { AppSettings.updateThemeMode(it) }
         backup.audioQuality?.let { AppSettings.updateAudioQuality(it) }
         backup.fadeSeconds?.let { PlaybackSettings.updateFadeSeconds(it) }
+        backup.petJson?.let { raw ->
+            try {
+                com.aghielaan22.label.pet.ListenPetStore.importJsonObject(JSONObject(raw))
+            } catch (_: JSONException) {
+                // Keep older/partial backups non-fatal
+            }
+        }
         return RestoreResult(likedAdded, playlistsChanged)
     }
 

@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
         NetworkMonitor.start(this)
         SoundEngine.init(this)
         StatsRepository.init(this)
+        com.aghielaan22.label.pet.ListenPetStore.init(this)
         ListenBrainz.init(this)
         UpdateChecker.init(this)
         StudioController.init(this)
