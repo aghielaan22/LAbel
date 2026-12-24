@@ -99,6 +99,9 @@ class PlaybackService : MediaSessionService() {
 
     private fun playbackDataSource(): DataSource.Factory {
         val http = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(15_000)
         PlaybackAudioCache.start(applicationContext)
         return DataSource.Factory { PlaybackAudioCache.dataSource(http, AppSettings.audioQuality) }
     }

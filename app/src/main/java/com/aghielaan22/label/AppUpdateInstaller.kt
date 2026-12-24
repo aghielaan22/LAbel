@@ -24,7 +24,10 @@ internal class AppUpdateException(message: String) : IOException(message)
 internal object AppUpdateInstaller {
     private const val MAX_BYTES = 200L * 1024L * 1024L
     private const val APK_TYPE = "application/vnd.android.package-archive"
-    private val client = OkHttpClient.Builder().followSslRedirects(false).build()
+    private val client = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     /** Returns false after opening Android's per-app install permission settings. */
     suspend fun install(context: Context, url: String, version: String): Boolean {
@@ -56,8 +59,33 @@ internal object AppUpdateInstaller {
             directory.listFiles()?.filter { it.lastModified() < expiredBefore }?.forEach { it.delete() }
             val temporary = File.createTempFile("label-", ".download.apk", directory)
             try {
-                val request = Request.Builder().url(url).header("User-Agent", "LAbel-update").build()
-                client.newCall(request).execute().use { response ->
+                if (!UpdateUrlPolicy.isAllowedUpdateUrl(url)) {
+                    throw AppUpdateException("Update download URL must be a trusted HTTPS GitHub release link.")
+                }
+                var currentUrl = url
+                var redirects = 0
+                var finalResponse: okhttp3.Response? = null
+                while (true) {
+                    val request = Request.Builder().url(currentUrl).header("User-Agent", "LAbel-update").build()
+                    val resp = client.newCall(request).execute()
+                    if (resp.isRedirect) {
+                        val location = resp.header("Location")
+                        resp.close()
+                        redirects += 1
+                        if (redirects > 5 || location.isNullOrBlank()) {
+                            throw AppUpdateException("Too many or invalid redirects from GitHub.")
+                        }
+                        val resolved = java.net.URI(currentUrl).resolve(location).toString()
+                        if (!UpdateUrlPolicy.isAllowedUpdateUrl(resolved)) {
+                            throw AppUpdateException("Blocked untrusted redirect host during update download.")
+                        }
+                        currentUrl = resolved
+                        continue
+                    }
+                    finalResponse = resp
+                    break
+                }
+                finalResponse!!.use { response ->
                     if (!response.isSuccessful) {
                         throw AppUpdateException("GitHub couldn't provide the APK. Try again in a moment.")
                     }

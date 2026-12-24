@@ -90,6 +90,15 @@ enum class PetTouchZone {
     FEET
 }
 
+enum class PetGesture {
+    HEAD_PAT,
+    BELLY_TICKLE,
+    FOOT_BOOP,
+    DOUBLE_TAP,
+    CUDDLE,
+    RUB
+}
+
 enum class PetQuestKind {
     COUNTED_LISTENS,
     LISTEN_MINUTES,
@@ -157,6 +166,7 @@ data class PetState(
     val dailyLikesAwarded: Int = 0,
     val dailyTaps: Int = 0,
     val lastTapAtMs: Long = 0L,
+    val lastTreatDayKey: String = "",
     val seenArtistsToday: Set<String> = emptySet(),
     val colorMode: PetColorMode = PetColorMode.NATURAL,
     val equippedAccessory: PetAccessory = PetAccessory.NONE,

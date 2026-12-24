@@ -53,6 +53,14 @@ object PlayerController {
     private var queueGeneration = 0
     private var recoveryJob: Job? = null
     private var retriedItem: String? = null
+    private var retryAttempts = 0
+    private data class PendingPlay(
+        val songs: List<Song>,
+        val startIndex: Int,
+        val startPositionMs: Long,
+        val discovery: Float?
+    )
+    private var pendingPlay: PendingPlay? = null
     private var failedItem: String? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -187,22 +195,34 @@ object PlayerController {
                 .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                 .firstOrNull()?.responseCode
             val expired = httpCode == 403 || httpCode == 410
-            if (expired) item.toQueueSong()?.let { MusicRepository.invalidateAudioUrl(it.id) }
-            val transient = expired || httpCode in setOf(408, 500, 502, 503, 504) ||
+            val resolveError = error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED &&
+                    generateSequence<Throwable>(error) { it.cause }
+                        .any { it.message?.contains("Could not resolve audio stream", ignoreCase = true) == true }
+            val transient = expired || resolveError || httpCode in setOf(408, 429, 500, 502, 503, 504) ||
                     error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
-
-            if (transient && NetworkMonitor.isOnline && wasPlayingAtError && retriedItem != item.mediaId) {
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+            if (expired || resolveError || transient) {
+                item.toQueueSong()?.let { MusicRepository.invalidateAudioUrl(it.id) }
+            }
+            if (retriedItem != item.mediaId) {
                 retriedItem = item.mediaId
+                retryAttempts = 0
+            }
+
+            if (transient && NetworkMonitor.isOnline && wasPlayingAtError && retryAttempts < 2) {
+                retryAttempts += 1
+                val waitMs = if (retryAttempts == 1) 550L else 1400L
                 isRetrying = true
                 recoveryJob = scope.launch {
-                    delay(550)
+                    delay(waitMs)
                     isRetrying = false
                     if (controller === c && c.currentMediaItem?.mediaId == item.mediaId &&
-                        c.playerError != null && !controlsLocked && c.playWhenReady
+                        c.playerError != null && !controlsLocked
                     ) {
                         c.seekTo(position)
                         c.prepare()
+                        c.play()
                     } else if (c.currentMediaItem?.mediaId == item.mediaId && c.playerError != null && !controlsLocked) {
                         playbackFailure = friendlyPlaybackMessage(error)
                     }
@@ -271,6 +291,12 @@ object PlayerController {
                     restoreSavedPlayback(c, store)
                 } finally {
                     ready.complete(controller === c)
+                    pendingPlay?.let { req ->
+                        pendingPlay = null
+                        if (controller === c) {
+                            playQueue(req.songs, req.startIndex, req.startPositionMs, req.discovery)
+                        }
+                    }
                 }
             }
         }, ContextCompat.getMainExecutor(app))
@@ -408,6 +434,7 @@ object PlayerController {
         playbackFailure = null
         failedItem = null
         retriedItem = null
+        retryAttempts = 0
     }
 
     fun retryPlayback() {
@@ -475,7 +502,9 @@ object PlayerController {
     private fun playQueue(songs: List<Song>, startIndex: Int, startPositionMs: Long = 0L, discovery: Float?) {
         if (blocked()) return
         val c = controller ?: run {
-            errorMessage = "Player is still starting, try again"
+            pendingPlay = PendingPlay(songs, startIndex, startPositionMs, discovery)
+            errorMessage = null
+            appContext?.let { connect(it) }
             return
         }
         if (startIndex !in songs.indices) return
@@ -661,6 +690,7 @@ object PlayerController {
             } else if (it.playerError != null) {
                 retryPlayback()
             } else {
+                if (playbackFailure != null) clearFailure()
                 if (it.playbackState == Player.STATE_IDLE) it.prepare()
                 it.play()
             }

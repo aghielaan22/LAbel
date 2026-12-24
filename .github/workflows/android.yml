@@ -1,12 +1,12 @@
-name: Android checks
+﻿name: Android & Relay checks
 on: [pull_request, push, workflow_dispatch]
 permissions:
   contents: read
 concurrency:
-  group: android-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  debug:
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,5 +16,14 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@v4.0.4
       - run: sdkmanager "platforms;android-37.0"
+      - uses: gradle/actions/wrapper-validation@v4
       - uses: gradle/actions/setup-gradle@v4
-      - run: bash gradlew :app:fastCheck --stacktrace
+      - run: bash gradlew :app:fastCheck :app:lintDebug :app:assembleRelease --stacktrace
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test studio-relay/*.test.mjs

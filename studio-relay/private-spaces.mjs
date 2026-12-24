@@ -7,6 +7,8 @@ import {spaceMedia} from "./space-media.mjs";
 const keyPattern = /^[0-9a-f]{64}$/;
 const invitePattern = /^PS-[0-9a-f]{32}$/;
 const inviteLifetime = 24 * 60 * 60 * 1000;
+const joinFailWindowMs = 10 * 60 * 1000;
+const joinMaxFailures = 5;
 
 export async function accountId(request) {
   const bearer = request.headers.get("Authorization");
@@ -118,12 +120,28 @@ export class PrivateSpaces {
         }
         case "/space/join": {
           if (space) return spaceError(409, "This account already has a space.");
+          const now = Date.now();
+          const failKey = "join_fail:" + user;
+          const failState = await tx.get(failKey);
+          if (failState && now - failState.firstAt < joinFailWindowMs && failState.count >= joinMaxFailures) {
+            return spaceError(429, "Too many failed invite attempts. Please wait a few minutes.");
+          }
+          const recordFailure = async () => {
+            const active = failState && now - failState.firstAt < joinFailWindowMs
+              ? failState
+              : {count: 0, firstAt: now};
+            await tx.put(failKey, {count: active.count + 1, firstAt: active.firstAt});
+          };
           const code = typeof input?.code === "string" ? input.code.trim() : "";
-          if (!invitePattern.test(code)) return spaceError(404, "This invite is invalid or has expired.");
+          if (!invitePattern.test(code)) {
+            await recordFailure();
+            return spaceError(404, "This invite is invalid or has expired.");
+          }
           const id = await tx.get("invite:" + code);
           const target = id && await tx.get("space:" + id);
           if (!target || target.partner || target.invite?.code !== code ||
-              target.invite.expiresAt <= Date.now()) {
+              target.invite.expiresAt <= now) {
+            await recordFailure();
             return spaceError(404, "This invite is invalid or has expired.");
           }
           target.partner = user;
@@ -131,7 +149,94 @@ export class PrivateSpaces {
           await tx.put("space:" + id, target);
           await tx.put("member:" + user, id);
           await tx.delete("invite:" + code);
+          await tx.delete(failKey);
           return json({space: this.view(target, user)});
+        }
+        case "/space/unpair": {
+          if (!space) return spaceError(404, "No active Private Space found.");
+          if (!space.partner) return spaceError(409, "This space does not have a partner.");
+          const formerPartner = space.partner;
+          if (space.owner === user) {
+            // Owner removes partner
+            delete space.partner;
+            delete space.session;
+            if (space.invite) {
+              await tx.delete("invite:" + space.invite.code);
+              delete space.invite;
+            }
+            await tx.delete("member:" + formerPartner);
+            await tx.delete("push:" + formerPartner);
+            await tx.put("space:" + space.id, space);
+            return json({space: this.view(space, user)});
+          }
+          // Partner leaves voluntarily
+          delete space.partner;
+          delete space.session;
+          await tx.delete("member:" + user);
+          await tx.delete("push:" + user);
+          await tx.put("space:" + space.id, space);
+          return json({space: null});
+        }
+        case "/space/delete": {
+          if (!space || space.owner !== user) {
+            return spaceError(403, "Only the space owner can delete this Private Space.");
+          }
+          const keysToDelete = [
+            "space:" + space.id,
+            "member:" + space.owner,
+            "push:" + space.owner,
+            "mixtape:" + space.id,
+            "sessions:" + space.id,
+            "media:" + space.id,
+            "media_order:" + space.id,
+            "pair:" + space.id
+          ];
+          if (space.partner) {
+            keysToDelete.push("member:" + space.partner);
+            keysToDelete.push("push:" + space.partner);
+          }
+          if (space.invite?.code) {
+            keysToDelete.push("invite:" + space.invite.code);
+          }
+          const allPrefix = await tx.list({prefix: "media:" + space.id + ":"});
+          for (const k of allPrefix.keys()) keysToDelete.push(k);
+          const pairPrefix = await tx.list({prefix: "pair:" + space.id + ":"});
+          for (const k of pairPrefix.keys()) keysToDelete.push(k);
+          const sessionPrefix = await tx.list({prefix: "session:" + space.id + ":"});
+          for (const k of sessionPrefix.keys()) keysToDelete.push(k);
+          for (const k of new Set(keysToDelete)) {
+            await tx.delete(k);
+          }
+          return json({deleted: true});
+        }
+        case "/space/rotate-key": {
+          if (!space) return spaceError(404, "No active Private Space found.");
+          const newAccount = typeof input?.newAccount === "string" ? input.newAccount.trim() : "";
+          if (!keyPattern.test(newAccount) || newAccount === user) {
+            return spaceError(400, "Provide a valid new account hash.");
+          }
+          if (await tx.get("member:" + newAccount)) {
+            return spaceError(409, "That recovery key is already linked to a space.");
+          }
+          if (space.owner === user) {
+            space.owner = newAccount;
+            if (space.invite?.code) {
+              await tx.delete("invite:" + space.invite.code);
+              delete space.invite;
+            }
+          } else {
+            space.partner = newAccount;
+          }
+          if (space.session?.host === user) {
+            space.session.host = newAccount;
+          }
+          const pushData = await tx.get("push:" + user);
+          await tx.delete("member:" + user);
+          await tx.delete("push:" + user);
+          await tx.put("member:" + newAccount, space.id);
+          if (pushData) await tx.put("push:" + newAccount, pushData);
+          await tx.put("space:" + space.id, space);
+          return json({rotated: true, space: this.view(space, newAccount)});
         }
         default:
           return spaceError(404, "Private Space action not found.");

@@ -94,6 +94,26 @@ object ListenPetStore {
         commit(res)
     }
 
+    fun interactGesture(gesture: PetGesture): PetEventResult {
+        val res = ListenPetEngine.recordGesture(state, gesture, todayKey(), System.currentTimeMillis())
+        if (res.state != state) {
+            commit(res)
+        }
+        return res
+    }
+
+    fun feedDailyTreat(): PetEventResult {
+        val res = ListenPetEngine.feedDailyTreat(state, todayKey())
+        if (res.state != state) {
+            commit(res)
+        } else if (res.message != null) {
+            emitBanner(res.message)
+        }
+        return res
+    }
+
+    fun canClaimDailyTreat(): Boolean = state.lastTreatDayKey != todayKey()
+
     fun interact(zone: PetTouchZone): PetEventResult {
         val res = ListenPetEngine.interact(state, zone, todayKey(), System.currentTimeMillis())
         if (res.state != state) {
@@ -227,6 +247,7 @@ object ListenPetStore {
         put("dailyLikesAwarded", s.dailyLikesAwarded)
         put("dailyTaps", s.dailyTaps)
         put("lastTapAtMs", s.lastTapAtMs)
+        put("lastTreatDayKey", s.lastTreatDayKey)
         put("colorMode", s.colorMode.name)
         put("equippedAccessory", s.equippedAccessory.name)
         put("equippedScene", s.equippedScene.name)
@@ -356,6 +377,7 @@ object ListenPetStore {
             dailyLikesAwarded = o.optInt("dailyLikesAwarded", 0).coerceAtLeast(0),
             dailyTaps = o.optInt("dailyTaps", 0).coerceAtLeast(0),
             lastTapAtMs = o.optLong("lastTapAtMs", 0L).coerceAtLeast(0L),
+            lastTreatDayKey = o.optString("lastTreatDayKey", ""),
             seenArtistsToday = seenArtists,
             colorMode = color,
             equippedAccessory = acc,

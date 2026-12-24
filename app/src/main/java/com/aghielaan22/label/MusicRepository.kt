@@ -153,16 +153,30 @@ object MusicRepository {
             return cached.first
         }
 
-        val info = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+        val info = try {
+            StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+        } catch (first: Exception) {
+            try {
+                Thread.sleep(350L)
+            } catch (_: InterruptedException) {
+                throw first
+            }
+            StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+        }
         val streams = info.audioStreams
             .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+        val reliable = streams.filter {
+            val mime = it.format?.mimeType.orEmpty()
+            mime.contains("mp4", ignoreCase = true) || mime.contains("m4a", ignoreCase = true)
+        }
+        val pool = if (reliable.isNotEmpty() && quality != AudioQuality.High) reliable else streams
 
         val chosen = when (quality) {
             AudioQuality.High -> streams.maxByOrNull { it.averageBitrate }
-            AudioQuality.Standard -> streams
+            AudioQuality.Standard -> pool
                 .filter { it.averageBitrate > 0 }
                 .minByOrNull { abs(it.averageBitrate - 128) }
-            AudioQuality.DataSaver -> streams
+            AudioQuality.DataSaver -> pool
                 .filter { it.averageBitrate > 0 }
                 .minByOrNull { it.averageBitrate }
         } ?: streams.firstOrNull()

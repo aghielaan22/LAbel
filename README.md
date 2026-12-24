@@ -124,3 +124,13 @@ LAbel is an independent project. YouTube, YouTube Music, and Google are trademar
 - [Art Institute of Chicago](https://api.artic.edu/docs/) for the public-domain artwork gallery.
 - [Jetpack Compose](https://developer.android.com/develop/ui/compose), [Media3](https://developer.android.com/media/media3), [Coil](https://coil-kt.github.io/coil/), [OkHttp](https://square.github.io/okhttp/), [Palette](https://developer.android.com/jetpack/androidx/releases/palette), and [Haze](https://github.com/chrisbanes/haze).
 - [BitChord](https://github.com/kushagrasinghx/BitChord) by kushagrasinghx for early design inspiration.
+
+
+## Security, Privacy & Relay Lifecycle Notes
+
+- **HTTPS enforced**: App-wide `network_security_config.xml` disallows cleartext HTTP traffic.
+- **Private Space trust model**: Private Space is **not** end-to-end encrypted; the configured Cloudflare Worker relay operator can access stored space content.
+- **Lifecycle controls in `studio-relay/`**: Authenticated endpoints support permanent deletion (`POST /space/delete`), partner unpairing/revocation (`POST /space/unpair`), recovery-key rotation (`POST /space/rotate-key`), and bounded rate limiting on failed `/space/join` attempts.
+- **Local checks & CI**:
+  - Android: `./gradlew :app:fastCheck :app:lintDebug :app:assembleRelease`
+  - Studio Relay: `node --test studio-relay/*.test.mjs`

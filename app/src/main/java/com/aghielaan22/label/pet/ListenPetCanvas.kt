@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -119,11 +120,15 @@ fun ListenPetCanvas(
     animate: Boolean,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
-    onTouchZone: ((PetTouchZone) -> Unit)? = null
+    onTouchZone: ((PetTouchZone) -> Unit)? = null,
+    onGesture: ((PetGesture) -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     var tapPulseAtMs by remember { mutableLongStateOf(0L) }
     var lastTapZone by remember { mutableStateOf(PetTouchZone.HEAD) }
+    var lastGesture by remember { mutableStateOf<PetGesture?>(null) }
+    var lastRubAtMs by remember { mutableLongStateOf(0L) }
+    var rubAccum by remember { mutableStateOf(0f) }
 
     val phase = if (animate) {
         val transition = rememberInfiniteTransition(label = "pet_loop")
@@ -144,28 +149,72 @@ fun ListenPetCanvas(
     val palette = remember(species, colorMode, albumAccent) {
         resolvePalette(species, colorMode, albumAccent)
     }
-    val sprite = remember(species, mood) {
-        ListenPetSprites.layered(species, mood)
+    val activeReaction = tapPulseAtMs > 0L && (System.currentTimeMillis() - tapPulseAtMs) in 0..900L
+    val effectiveMood = if (activeReaction && mood != PetMood.ASLEEP) PetMood.HAPPY else mood
+    val sprite = remember(species, effectiveMood) {
+        ListenPetSprites.layered(species, effectiveMood)
     }
     val anchors = remember(species) {
         ListenPetSprites.accessoryAnchors(species)
     }
 
-    val gestureModifier = if (onTouchZone != null) {
-        modifier.pointerInput(Unit) {
-            detectTapGestures { offset ->
-                val relY = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                val zone = when {
-                    relY < 0.48f -> PetTouchZone.HEAD
-                    relY < 0.78f -> PetTouchZone.BELLY
-                    else -> PetTouchZone.FEET
-                }
-                lastTapZone = zone
-                tapPulseAtMs = System.currentTimeMillis()
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onTouchZone(zone)
+    val gestureModifier = if (onGesture != null || onTouchZone != null) {
+        modifier
+            .pointerInput(onGesture, onTouchZone) {
+                detectTapGestures(
+                    onTap = { offset ->
+                        val relY = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        val zone = when {
+                            relY < 0.48f -> PetTouchZone.HEAD
+                            relY < 0.78f -> PetTouchZone.BELLY
+                            else -> PetTouchZone.FEET
+                        }
+                        val gesture = when (zone) {
+                            PetTouchZone.HEAD -> PetGesture.HEAD_PAT
+                            PetTouchZone.BELLY -> PetGesture.BELLY_TICKLE
+                            PetTouchZone.FEET -> PetGesture.FOOT_BOOP
+                        }
+                        lastTapZone = zone
+                        lastGesture = gesture
+                        tapPulseAtMs = System.currentTimeMillis()
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onGesture?.invoke(gesture) ?: onTouchZone?.invoke(zone)
+                    },
+                    onDoubleTap = {
+                        lastTapZone = PetTouchZone.HEAD
+                        lastGesture = PetGesture.DOUBLE_TAP
+                        tapPulseAtMs = System.currentTimeMillis()
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onGesture?.invoke(PetGesture.DOUBLE_TAP) ?: onTouchZone?.invoke(PetTouchZone.HEAD)
+                    },
+                    onLongPress = {
+                        lastTapZone = PetTouchZone.BELLY
+                        lastGesture = PetGesture.CUDDLE
+                        tapPulseAtMs = System.currentTimeMillis()
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onGesture?.invoke(PetGesture.CUDDLE) ?: onTouchZone?.invoke(PetTouchZone.BELLY)
+                    }
+                )
             }
-        }
+            .pointerInput(onGesture) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { _, dragAmount ->
+                        rubAccum += kotlin.math.abs(dragAmount)
+                        val now = System.currentTimeMillis()
+                        if (rubAccum > 70f && now - lastRubAtMs > 750L) {
+                            rubAccum = 0f
+                            lastRubAtMs = now
+                            lastTapZone = PetTouchZone.BELLY
+                            lastGesture = PetGesture.RUB
+                            tapPulseAtMs = now
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onGesture?.invoke(PetGesture.RUB) ?: onTouchZone?.invoke(PetTouchZone.BELLY)
+                        }
+                    },
+                    onDragEnd = { rubAccum = 0f },
+                    onDragCancel = { rubAccum = 0f }
+                )
+            }
     } else modifier
 
     Canvas(modifier = gestureModifier) {
@@ -189,13 +238,21 @@ fun ListenPetCanvas(
             (sin(phase) * base * px)
         } else 0f
         val beatBounceY = if (mood == PetMood.ASLEEP) 0f else (-clampedBeat * 1.4f * px)
-        val tailShiftX = if (animate && mood != PetMood.ASLEEP) (sin(phase * 2f) * 0.45f * px) else 0f
+        val wagSpeed = if (activeReaction) 6f else 2f
+        val wagAmp = if (activeReaction) 1.05f else 0.45f
+        val tailShiftX = if (animate && mood != PetMood.ASLEEP) (sin(phase * wagSpeed) * wagAmp * px) else 0f
         val headShiftY = if (mood == PetMood.ASLEEP) 0.25f * px else (-clampedBeat * 0.55f * px)
 
         val tapAgeMs = System.currentTimeMillis() - tapPulseAtMs
-        val tapPop = if (animate && tapPulseAtMs > 0L && tapAgeMs in 0..420L) {
-            val t = tapAgeMs / 420f
-            sin(t * PI.toFloat()) * -0.9f * px
+        val tapPop = if (animate && tapPulseAtMs > 0L && tapAgeMs in 0..520L) {
+            val t = tapAgeMs / 520f
+            val amp = when (lastGesture) {
+                PetGesture.DOUBLE_TAP -> -2.1f
+                PetGesture.CUDDLE -> -0.5f
+                PetGesture.RUB -> -0.7f
+                else -> -1.2f
+            }
+            sin(t * PI.toFloat()) * amp * px
         } else 0f
 
         // 3. Ground shadow

@@ -238,7 +238,7 @@ fun PetScreen(isVisible: Boolean = true) {
                         animate = canAnimate,
                         isPlaying = isPlaying,
                         modifier = Modifier.fillMaxSize(),
-                        onTouchZone = { zone -> ListenPetStore.interact(zone) }
+                        onGesture = { gesture -> ListenPetStore.interactGesture(gesture) }
                     )
 
                     // Top-left stage & mood badge
@@ -322,6 +322,31 @@ fun PetScreen(isVisible: Boolean = true) {
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+
+                // Speech bubble (contextual + instant gesture reaction)
+                val nowSongTitle = PlayerController.currentSong?.title
+                val bubbleLine = banner ?: when {
+                    mood == PetMood.ASLEEP -> "*zzz* Sweet dreams... sleep timer is running."
+                    isPlaying && !nowSongTitle.isNullOrBlank() -> "Vibing to $nowSongTitle!"
+                    ListenPetStore.canClaimDailyTreat() -> "Psst — tap Daily Treat below for a snack!"
+                    state.species == PetSpecies.DOG -> "Tap, double-tap, hold to cuddle, or rub my belly!"
+                    else -> "${state.species.tagline}. Try rubbing or double-tapping!"
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = bubbleLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (banner != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (banner != null) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
 
                 // Level & XP Progress
@@ -416,6 +441,40 @@ fun PetScreen(isVisible: Boolean = true) {
                     }
                 }
 
+                // Daily Treat Bowl (1 free snack per day)
+                item {
+                    val treatReady = ListenPetStore.canClaimDailyTreat()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassPanel(RoundedCornerShape(20.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Daily Treat Bowl",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (treatReady) "Free daily snack: +15 mood, +10 coins, +20 XP" else "Already fed today — come back tomorrow!",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Button(
+                            onClick = { ListenPetStore.feedDailyTreat() },
+                            enabled = treatReady,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Text(if (treatReady) "Feed" else "Fed")
+                        }
+                    }
+                }
+
                 // Daily Quests
                 item {
                     Text(
@@ -434,7 +493,7 @@ fun PetScreen(isVisible: Boolean = true) {
 
                 item {
                     Text(
-                        text = "Tap ${state.name}'s head, belly, or feet to interact. Full listens count automatically while you play music.",
+                        text = "Tap head/belly/feet, double-tap for a happy jump, hold to cuddle, or rub horizontally! Full listens count automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)

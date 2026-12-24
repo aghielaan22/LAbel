@@ -32,6 +32,9 @@ object ListenPetEngine {
     private const val MINUTE_BLOCK_COINS = 4
     private const val FULL_TAP_XP = 4
     private const val FULL_TAP_COINS = 2
+    private const val DAILY_TREAT_XP = 20
+    private const val DAILY_TREAT_COINS = 10
+    private const val DAILY_TREAT_MOOD = 15
 
     fun xpForNextLevel(level: Int): Int = 80 + (level.coerceAtLeast(1) - 1) * 35
 
@@ -337,6 +340,100 @@ object ListenPetEngine {
             xpGain = WAVE_XP,
             coinGain = WAVE_COINS,
             message = "$fromName's $petName waved! +$WAVE_COINS coins"
+        )
+    }
+
+    fun favoriteGesture(species: PetSpecies): PetGesture = when (species) {
+        PetSpecies.DOG -> PetGesture.HEAD_PAT
+        PetSpecies.CAT -> PetGesture.CUDDLE
+        PetSpecies.BUNNY -> PetGesture.RUB
+        PetSpecies.PENGUIN -> PetGesture.FOOT_BOOP
+        PetSpecies.FOX -> PetGesture.DOUBLE_TAP
+        PetSpecies.PANDA -> PetGesture.BELLY_TICKLE
+        PetSpecies.TIGER -> PetGesture.RUB
+        PetSpecies.DRAGON -> PetGesture.HEAD_PAT
+        PetSpecies.ROBOT -> PetGesture.DOUBLE_TAP
+        PetSpecies.GHOST -> PetGesture.CUDDLE
+        PetSpecies.BLOB -> PetGesture.BELLY_TICKLE
+    }
+
+    fun recordGesture(
+        state: PetState,
+        gesture: PetGesture,
+        todayKey: String,
+        nowMs: Long
+    ): PetEventResult {
+        val current = ensureToday(state, todayKey)
+        if (current.lastTapAtMs > 0L && nowMs - current.lastTapAtMs < 650L) {
+            return PetEventResult(current, message = null)
+        }
+        val isFavorite = gesture == favoriteGesture(current.species)
+        val fullReward = current.dailyTaps < MAX_DAILY_FULL_TAPS
+        val xpGain = if (fullReward) FULL_TAP_XP + (if (isFavorite) 3 else 0) else 0
+        val coinGain = if (fullReward) FULL_TAP_COINS + (if (isFavorite) 2 else 0) else 0
+        val moodGain = if (fullReward) (if (isFavorite) 9 else 6) else 2
+        val updated = current.copy(
+            dailyTaps = current.dailyTaps + 1,
+            lastTapAtMs = nowMs,
+            moodScore = (current.moodScore + moodGain).coerceAtMost(100),
+            quests = advanceQuest(current.quests, PetQuestKind.LIKED_OR_PET, 1)
+        )
+        val msg = reactionLine(current.species, gesture, isFavorite, !fullReward)
+        return applyRewards(updated, xpGain, coinGain, msg)
+    }
+
+    fun reactionLine(
+        species: PetSpecies,
+        gesture: PetGesture,
+        isFavorite: Boolean,
+        isFatigued: Boolean
+    ): String {
+        if (isFatigued) return "*yawn* That was fun! Let's take a little break."
+        if (species == PetSpecies.DOG) {
+            return when (gesture) {
+                PetGesture.HEAD_PAT -> "*woof!* Right behind the ears!"
+                PetGesture.BELLY_TICKLE -> "*kick kick* Haha, belly tickles!"
+                PetGesture.FOOT_BOOP -> "*tippy taps* Ready to dance!"
+                PetGesture.DOUBLE_TAP -> "*bork bork!* Happy jump!"
+                PetGesture.CUDDLE -> "*happy sigh* Best cuddle buddy."
+                PetGesture.RUB -> "*tail thump thump* More rubs please!"
+            }
+        }
+        if (isFavorite) {
+            return when (gesture) {
+                PetGesture.HEAD_PAT -> "Favorite spot! Ears perked up!"
+                PetGesture.BELLY_TICKLE -> "Favorite! Big happy wiggle!"
+                PetGesture.FOOT_BOOP -> "Favorite! Little tap-dance!"
+                PetGesture.DOUBLE_TAP -> "Favorite! Excited hop!"
+                PetGesture.CUDDLE -> "Favorite! Cozy purr vibes."
+                PetGesture.RUB -> "Favorite! Melting with happiness."
+            }
+        }
+        return when (gesture) {
+            PetGesture.HEAD_PAT -> "Happy ear twitch!"
+            PetGesture.BELLY_TICKLE -> "Giggle bounce!"
+            PetGesture.FOOT_BOOP -> "Little tap-dance!"
+            PetGesture.DOUBLE_TAP -> "Whee! Big hop!"
+            PetGesture.CUDDLE -> "Cozy warm cuddle."
+            PetGesture.RUB -> "Soft happy wiggle!"
+        }
+    }
+
+    fun feedDailyTreat(state: PetState, todayKey: String): PetEventResult {
+        val current = ensureToday(state, todayKey)
+        if (current.lastTreatDayKey == todayKey) {
+            return PetEventResult(current, message = "Already had today's snack!")
+        }
+        val updated = current.copy(
+            lastTreatDayKey = todayKey,
+            moodScore = (current.moodScore + DAILY_TREAT_MOOD).coerceAtMost(100),
+            energyScore = (current.energyScore + 15).coerceAtMost(100)
+        )
+        return applyRewards(
+            updated,
+            xpGain = DAILY_TREAT_XP,
+            coinGain = DAILY_TREAT_COINS,
+            message = "Yum! Daily treat bonus: +$DAILY_TREAT_COINS coins, +$DAILY_TREAT_XP XP"
         )
     }
 

@@ -138,6 +138,21 @@ class ListenPetEngineTest {
     }
 
     @Test
+    fun dogFavoriteGestureAndDailyTreatWork() {
+        val dog = ListenPetEngine.ensureToday(PetState(species = PetSpecies.DOG, moodScore = 50), "2026-12-20")
+        val pat = ListenPetEngine.recordGesture(dog, PetGesture.HEAD_PAT, "2026-12-20", 10_000L)
+        assertTrue(pat.coinsEarned > 0)
+        assertTrue(pat.message?.contains("woof", ignoreCase = true) == true)
+
+        val treat1 = ListenPetEngine.feedDailyTreat(pat.state, "2026-12-20")
+        assertTrue(treat1.coinsEarned > 0)
+        assertTrue(treat1.xpEarned > 0)
+
+        val treat2 = ListenPetEngine.feedDailyTreat(treat1.state, "2026-12-20")
+        assertEquals(0, treat2.coinsEarned)
+    }
+
+    @Test
     fun allSpeciesAndMoodsProduceValid24x24LayeredSprites() {
         val validChars = setOf('.', 'B', 'D', 'L', 'S', 'E', 'P', 'T', 'W')
         for (species in PetSpecies.entries) {

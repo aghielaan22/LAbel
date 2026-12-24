@@ -23,3 +23,8 @@ local.properties
 
 # Local Firebase project configuration
 /app/google-services.json
+
+# Local Cloudflare cache, repomix exports, and release outputs
+/.wrangler/
+/repomix-output.xml
+/app/release/
