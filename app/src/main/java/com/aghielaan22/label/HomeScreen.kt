@@ -17,7 +17,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,7 +42,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import java.time.LocalTime
@@ -123,8 +128,17 @@ fun HomeScreen(modifier: Modifier = Modifier, onWatch: (() -> Unit)? = null) {
             }
 
             if (HomeRepository.mood == HomeMood.All && HistoryRepository.recentSongs.isNotEmpty()) {
+                val recents = HistoryRepository.recentSongs.toList()
+                if (recents.size >= 4) {
+                    item(key = "recentHero") {
+                        RecentMosaicHero(
+                            songs = recents,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)
+                        )
+                    }
+                }
                 item(key = "recent") {
-                    SongShelf("Recently played", HistoryRepository.recentSongs.toList())
+                    SongShelf("Recently played", recents, cardWidth = 152.dp)
                 }
             }
 
@@ -138,8 +152,17 @@ fun HomeScreen(modifier: Modifier = Modifier, onWatch: (() -> Unit)? = null) {
                         }
                     }
                 }
-                SongShelf(section.title, section.songs, Modifier.animateItem(), section.detail,
-                    showPlay = isLeadMoodShelf, tuneIndie = section.title == "Indie discovery", indieReasons = section.reasons)
+                val isFeatured = section.title.contains("rotation", ignoreCase = true) || isLeadMoodShelf
+                SongShelf(
+                    title = section.title,
+                    songs = section.songs,
+                    modifier = Modifier.animateItem(),
+                    detail = section.detail,
+                    showPlay = isLeadMoodShelf,
+                    tuneIndie = section.title == "Indie discovery",
+                    indieReasons = section.reasons,
+                    cardWidth = if (isFeatured) 158.dp else 140.dp
+                )
             }
 
             if (HomeRepository.isLoading && HomeRepository.sections.isEmpty()) {
@@ -165,17 +188,86 @@ fun HomeScreen(modifier: Modifier = Modifier, onWatch: (() -> Unit)? = null) {
 }
 
 @Composable
+private fun RecentMosaicHero(songs: List<Song>, modifier: Modifier = Modifier) {
+    val lead = songs.first()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f))
+            .bouncyClickable(onClick = { PlayerController.playQueue(songs, 0) })
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        MosaicCover(
+            songs = songs,
+            playlistTitle = "Jump back in",
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.size(72.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "JUMP BACK IN",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.8.sp
+                ),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = lead.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = lead.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Default.PlayArrow,
+                contentDescription = "Resume recent",
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
 fun SongShelf(
     title: String, songs: List<Song>, modifier: Modifier = Modifier, detail: String? = null,
-    showPlay: Boolean = false, tuneIndie: Boolean = false, indieReasons: Map<String, String> = emptyMap()
+    showPlay: Boolean = false, tuneIndie: Boolean = false, indieReasons: Map<String, String> = emptyMap(),
+    cardWidth: Dp = 140.dp
 ) {
     Column(modifier = modifier.padding(top = 24.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (detail == null) 12.dp else 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             if (showPlay && songs.isNotEmpty()) {
                 TextButton(onClick = { PlayerController.playDiscoveryQueue(songs, 0) }) { Text("Play mix") }
             }
@@ -190,7 +282,7 @@ fun SongShelf(
         ) {
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
                 Column {
-                    SongCard(song) { PlayerController.playDiscoveryQueue(songs, index) }
+                    SongCard(song, cardWidth) { PlayerController.playDiscoveryQueue(songs, index) }
                     if (tuneIndie) IndieFeedback(song, indieReasons[song.id] ?: detail)
                 }
             }
@@ -218,13 +310,13 @@ private fun IndieFeedback(song: Song, detail: String?) {
 }
 
 @Composable
-fun SongCard(song: Song, onClick: () -> Unit) {
+fun SongCard(song: Song, cardWidth: Dp = 140.dp, onClick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     var sheetOpen by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
-            .width(140.dp)
+            .width(cardWidth)
             .bouncyClickable(
                 onLongClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -236,8 +328,11 @@ fun SongCard(song: Song, onClick: () -> Unit) {
         Artwork(
             url = song.artworkUrl(512),
             fallbackUrl = song.thumbnailUrl,
+            fallbackKey = song.id,
+            fallbackTitle = song.title,
+            fallbackArtist = song.artist,
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.size(140.dp)
+            modifier = Modifier.size(cardWidth)
         )
         Spacer(Modifier.height(8.dp))
         Text(

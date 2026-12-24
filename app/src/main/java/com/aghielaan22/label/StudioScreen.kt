@@ -38,7 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -289,7 +291,7 @@ private fun ServerSetup(
 @Composable
 private fun ActiveStudio() {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     var confirmEnd by remember { mutableStateOf(false) }
     val code = StudioController.code ?: return
 
@@ -357,7 +359,7 @@ private fun ActiveStudio() {
             modifier = Modifier.padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(code)) }) {
+            OutlinedButton(onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("Room code", code)) }) {
                 Text("Copy code")
             }
             Button(onClick = {

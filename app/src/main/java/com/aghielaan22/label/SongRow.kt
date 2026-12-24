@@ -28,6 +28,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,26 +57,26 @@ fun SongRow(
     val context = LocalContext.current
     var sheetOpen by remember { mutableStateOf(false) }
 
-    val swipeState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    PlayerController.addToQueue(song)
-                    Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
-                }
-
-                SwipeToDismissBoxValue.EndToStart -> {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    PlayerController.playNext(song)
-                    Toast.makeText(context, "Will play next", Toast.LENGTH_SHORT).show()
-                }
-
-                SwipeToDismissBoxValue.Settled -> Unit
+    val swipeState = rememberSwipeToDismissBoxState()
+    LaunchedEffect(swipeState.currentValue) {
+        when (swipeState.currentValue) {
+            SwipeToDismissBoxValue.StartToEnd -> {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                PlayerController.addToQueue(song)
+                Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
+                swipeState.snapTo(SwipeToDismissBoxValue.Settled)
             }
-            false // always bounce back: we only wanted the gesture
+
+            SwipeToDismissBoxValue.EndToStart -> {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                PlayerController.playNext(song)
+                Toast.makeText(context, "Will play next", Toast.LENGTH_SHORT).show()
+                swipeState.snapTo(SwipeToDismissBoxValue.Settled)
+            }
+
+            SwipeToDismissBoxValue.Settled -> Unit
         }
-    )
+    }
 
     SwipeToDismissBox(
         state = swipeState,

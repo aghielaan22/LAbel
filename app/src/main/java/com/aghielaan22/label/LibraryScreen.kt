@@ -1,7 +1,6 @@
 package com.aghielaan22.label
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -37,12 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -362,39 +362,38 @@ fun PageHeader(
 @Composable
 fun PlayButtons(songs: List<Song>) {
     Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Button(
             onClick = { PlayerController.playQueue(songs, 0) },
-            enabled = songs.isNotEmpty()
-        ) { Text("Play") }
+            enabled = songs.isNotEmpty(),
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Play")
+        }
         OutlinedButton(
             onClick = { PlayerController.playQueue(songs.shuffled(), 0) },
-            enabled = songs.isNotEmpty()
-        ) { Text("Shuffle") }
+            enabled = songs.isNotEmpty(),
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Shuffle")
+        }
     }
 }
 
 @Composable
-private fun PlaylistCover(playlist: Playlist, size: Dp = 52.dp) {
-    val art = playlist.songs.firstOrNull()?.thumbnailUrl
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center
-    ) {
-        if (art != null) {
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Text("♪", style = MaterialTheme.typography.titleLarge)
-        }
-    }
+private fun PlaylistCover(playlist: Playlist, size: Dp = 54.dp) {
+    MosaicCover(
+        songs = playlist.songs,
+        playlistTitle = playlist.name,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.size(size)
+    )
 }

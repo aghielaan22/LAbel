@@ -30,42 +30,59 @@ fun Artwork(
     fallbackUrl: String?,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
-    blurBackdrop: Boolean = false
+    blurBackdrop: Boolean = false,
+    fallbackKey: String? = null,
+    fallbackTitle: String? = null,
+    fallbackArtist: String? = null
 ) {
     var failed by remember(url) { mutableStateOf(false) }
+    var allFailed by remember(url, fallbackUrl) { mutableStateOf(false) }
     var squareish by remember(url) { mutableStateOf(true) }
     val model = if (failed && fallbackUrl != null) fallbackUrl else url
+    val hasModel = !model.isNullOrBlank() && !allFailed
 
-    val showBlur = !squareish && blurBackdrop && !AppSettings.batterySaver
-    val frame = if (!squareish && !showBlur) {
+    val showBlur = hasModel && !squareish && blurBackdrop && !AppSettings.batterySaver
+    val frame = if (hasModel && !squareish && !showBlur) {
         Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
     } else Modifier
     Box(modifier = modifier.clip(shape).then(frame)) {
-        if (showBlur) {
+        if (!hasModel) {
+            GenerativeCoverArt(
+                key = fallbackKey ?: url ?: fallbackUrl,
+                title = fallbackTitle,
+                artist = fallbackArtist,
+                shape = shape,
+                showMonogram = !fallbackTitle.isNullOrBlank() || !fallbackArtist.isNullOrBlank(),
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            if (showBlur) {
+                AsyncImage(
+                    model = model,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .blur(24.dp)
+                        .graphicsLayer { alpha = 0.55f }
+                )
+            }
             AsyncImage(
                 model = model,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(24.dp)
-                    .graphicsLayer { alpha = 0.55f }
+                contentScale = if (squareish) ContentScale.Crop else ContentScale.Fit,
+                onError = {
+                    if (!failed && fallbackUrl != null && fallbackUrl != url) failed = true
+                    else allFailed = true
+                },
+                onSuccess = { state ->
+                    val size = state.painter.intrinsicSize
+                    if (size.isSpecified && size.height > 0f) {
+                        squareish = (size.width / size.height) in 0.9f..1.1f
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
             )
         }
-        AsyncImage(
-            model = model,
-            contentDescription = null,
-            contentScale = if (squareish) ContentScale.Crop else ContentScale.Fit,
-            onError = {
-                if (!failed && fallbackUrl != null && fallbackUrl != url) failed = true
-            },
-            onSuccess = { state ->
-                val size = state.painter.intrinsicSize
-                if (size.isSpecified && size.height > 0f) {
-                    squareish = (size.width / size.height) in 0.9f..1.1f
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
     }
 }

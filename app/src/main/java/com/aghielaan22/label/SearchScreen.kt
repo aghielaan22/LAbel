@@ -46,7 +46,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -76,11 +78,26 @@ internal fun SearchScreen(state: SearchTabState, modifier: Modifier = Modifier) 
     }
 
     Column(modifier = modifier.fillMaxSize()) {
+        Text(
+            text = "Search",
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp
+            ),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp)
+        )
         OutlinedTextField(
             value = query,
             onValueChange = state::updateQuery,
-            placeholder = { Text("Search songs or artists") },
+            placeholder = { Text("Songs, artists, or albums") },
             singleLine = true,
+            leadingIcon = {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { state.updateQuery("") }) {

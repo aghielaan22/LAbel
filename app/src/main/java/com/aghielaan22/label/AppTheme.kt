@@ -24,6 +24,7 @@ enum class AppTheme(val label: String, val seed: Color?, val amoled: Boolean = f
     Rose("Rose", Color(0xFFE91E63)),
     Gold("Gold", Color(0xFFFFB300)),
     Mono("Mono", Color(0xFF9E9E9E)),
+    Graphite("Graphite", Color(0xFFBDBDBD)),
     VanGogh("Van Gogh", Color(0xFF265A94)),
     Monet("Monet", Color(0xFF689180)),
     BluePeriod("Blue Period", Color(0xFF406693)),

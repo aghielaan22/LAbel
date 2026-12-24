@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
@@ -64,26 +65,32 @@ internal fun renderSongCard(
     val card = Bitmap.createBitmap(width, (format.height * factor).toInt(), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(card).apply { scale(factor, factor) }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    val ink = Color.rgb(12, 10, 24)
-    val sampled = cover?.getPixel(cover.width / 2, cover.height / 3) ?: Color.rgb(120, 75, 201)
-    val accent = ColorUtils.blendARGB(Color.rgb(177, 134, 255), ColorUtils.setAlphaComponent(sampled, 255), 0.43f)
-    val night = ColorUtils.blendARGB(ink, accent, 0.25f)
+    val sampled = cover?.let {
+        ColorUtils.setAlphaComponent(it.getPixel(it.width / 2, it.height / 3), 255)
+    } ?: GenerativeCover.specFor(song.id, song.title, song.artist).palette.accentArgb
+    val living = LivingColorMath.build(dominantArgb = sampled, accentArgb = sampled, dark = true)
+    val ink = living.backgroundArgb
+    val accent = living.accentArgb
+    val night = living.surfaceTintArgb
+    val glow = living.secondaryGlowArgb
     val height = format.height.toFloat()
     val quote = lyrics.joinToString("\n").takeIf { it.isNotBlank() }
     val safeTop = if (format == ShareCardFormat.Story) 235f else 60f
     val safeBottom = if (format == ShareCardFormat.Story) height - 245f else height - 62f
 
-    paint.shader = LinearGradient(0f, 0f, 1040f, height, night, ink, Shader.TileMode.CLAMP)
+    paint.shader = LinearGradient(0f, 0f, 0f, height, night, ink, Shader.TileMode.CLAMP)
+    canvas.drawRect(0f, 0f, CARD_WIDTH.toFloat(), height, paint)
+    paint.shader = RadialGradient(
+        CARD_WIDTH * 0.80f, height * 0.18f, CARD_WIDTH * 0.85f,
+        ColorUtils.setAlphaComponent(accent, 88), Color.TRANSPARENT, Shader.TileMode.CLAMP
+    )
+    canvas.drawRect(0f, 0f, CARD_WIDTH.toFloat(), height, paint)
+    paint.shader = RadialGradient(
+        CARD_WIDTH * 0.18f, height * 0.78f, CARD_WIDTH * 0.80f,
+        ColorUtils.setAlphaComponent(glow, 80), Color.TRANSPARENT, Shader.TileMode.CLAMP
+    )
     canvas.drawRect(0f, 0f, CARD_WIDTH.toFloat(), height, paint)
     paint.shader = null
-
-    paint.color = ColorUtils.setAlphaComponent(accent, 36)
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = 2f
-    for (radius in listOf(275f, 332f, 389f, 446f, 503f)) {
-        canvas.drawCircle(RIGHT, safeTop + 65f, radius, paint)
-    }
-    paint.style = Paint.Style.FILL
 
     fun text(value: String, x: Float, y: Float, size: Float, lines: Int, bold: Boolean, textColor: Int): Int {
         val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

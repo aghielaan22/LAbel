@@ -1,5 +1,8 @@
 package com.aghielaan22.label
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +31,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -150,13 +159,45 @@ private fun LyricsLines(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).nestedScroll(scroll),
-            contentPadding = PaddingValues(vertical = 10.dp)
+            modifier = Modifier
+                .weight(1f)
+                .nestedScroll(scroll)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.10f to Color.Black,
+                            0.88f to Color.Black,
+                            1.0f to Color.Transparent
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                },
+            contentPadding = PaddingValues(vertical = 28.dp)
         ) {
             itemsIndexed(lines) { index, line ->
                 val checked = index in selected
                 val selectable = selecting && line.isNotBlank()
                 val current = index == active
+                val distance = if (active >= 0) kotlin.math.abs(index - active) else 0
+                val targetAlpha = when {
+                    checked || current || !timed || selecting -> 1f
+                    distance == 1 -> 0.62f
+                    distance == 2 -> 0.38f
+                    else -> 0.24f
+                }
+                val lineScale by animateFloatAsState(
+                    targetValue = if (timed && current && !selecting) 1.035f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                    label = "lyricScale"
+                )
+                val lineAlpha by animateFloatAsState(
+                    targetValue = targetAlpha,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+                    label = "lyricAlpha"
+                )
                 val color = MaterialTheme.colorScheme.onSurface
                 val interaction = when {
                     selectable -> Modifier.toggleable(
@@ -189,8 +230,12 @@ private fun LyricsLines(
                             style = if (timed) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                             fontWeight = if (current || checked) FontWeight.Bold else FontWeight.Normal,
                             color = if (checked) MaterialTheme.colorScheme.primary
-                            else if (current || !timed || selecting) color
-                            else color.copy(alpha = 0.56f)
+                            else color.copy(alpha = lineAlpha),
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = lineScale
+                                scaleY = lineScale
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                            }
                         )
                         if (showRomanization) {
                             romanizedLines[index]?.let { reading ->

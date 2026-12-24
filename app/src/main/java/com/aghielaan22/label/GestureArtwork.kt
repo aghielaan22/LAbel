@@ -72,8 +72,8 @@ fun GestureArtwork(song: Song?, size: Dp, animate: Boolean = true) {
             song = song,
             style = style,
             size = size,
-            animate = animate && style == ArtworkStyle.Vinyl,
-            playing = style == ArtworkStyle.Vinyl && PlayerController.isPlaying,
+            animate = animate && (style == ArtworkStyle.Vinyl || style == ArtworkStyle.Vinyl2 || style == ArtworkStyle.Halo),
+            playing = (style == ArtworkStyle.Vinyl || style == ArtworkStyle.Vinyl2 || style == ArtworkStyle.Halo) && PlayerController.isPlaying,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {

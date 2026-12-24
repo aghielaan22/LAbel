@@ -7,7 +7,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import coil3.compose.AsyncImage
 import kotlin.math.abs
 
@@ -97,6 +102,9 @@ fun MiniPlayer(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 Artwork(
                     url = song.artworkUrl(192),
                     fallbackUrl = song.thumbnailUrl,
+                    fallbackKey = song.id,
+                    fallbackTitle = song.title,
+                    fallbackArtist = song.artist,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.size(48.dp)
                 )
@@ -128,6 +136,40 @@ fun MiniPlayer(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 IconButton(onClick = { PlayerController.next() }) {
                     Icon(Icons.Default.SkipNext, contentDescription = "Next")
                 }
+            }
+
+            // Hairline album-colored progress bar along the bottom edge of the floating capsule
+            val playing = PlayerController.isPlaying
+            var progress by remember(song.id) {
+                val dur = PlayerController.duration()
+                mutableFloatStateOf(if (dur > 0) (PlayerController.position().toFloat() / dur).coerceIn(0f, 1f) else 0f)
+            }
+            LaunchedEffect(song.id, playing, PlayerController.positionRevision) {
+                val dur = PlayerController.duration()
+                if (dur > 0) progress = (PlayerController.position().toFloat() / dur).coerceIn(0f, 1f)
+                while (playing) {
+                    delay(500)
+                    val d = PlayerController.duration()
+                    if (d > 0) progress = (PlayerController.position().toFloat() / d).coerceIn(0f, 1f)
+                }
+            }
+            val barAccent = LocalSongColors.current?.accent ?: MaterialTheme.colorScheme.primary
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(barAccent.copy(alpha = 0.85f))
+                )
             }
         }
     }

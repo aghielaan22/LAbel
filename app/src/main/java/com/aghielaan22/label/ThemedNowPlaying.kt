@@ -17,11 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -38,14 +34,15 @@ fun NowPlayingScreen(
     val colors = if (AppSettings.appTheme == AppTheme.AlbumArt) LocalSongColors.current
     else rememberSongColors(song)
 
+    val isGraphite = AppSettings.appTheme == AppTheme.Graphite
     val background by animateColorAsState(
-        targetValue = colors?.background ?: Color(0xFF121212),
-        animationSpec = tween(700),
+        targetValue = if (isGraphite) Color(0xFF0A0A0C) else colors?.background ?: Color(0xFF121212),
+        animationSpec = tween(650),
         label = "background"
     )
     val accent by animateColorAsState(
-        targetValue = colors?.accent ?: Color.White,
-        animationSpec = tween(700),
+        targetValue = if (isGraphite) Color(0xFFE6E6EA) else colors?.accent ?: Color.White,
+        animationSpec = tween(650),
         label = "accent"
     )
 
@@ -87,10 +84,12 @@ fun NowPlayingScreen(
                     .then(if (pane == PlayerPane.Artwork) Modifier.dragDownToDismiss(onClose) else Modifier)
                     .background(Color.Black)
             ) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .glassSource(glass)
-                        .playerBackdrop(background, accent)
+                LivingColorBackdrop(
+                    dominantColor = background,
+                    accentColor = accent,
+                    isPlaying = visible && PlayerController.isPlaying,
+                    graphite = isGraphite,
+                    modifier = Modifier.fillMaxSize().glassSource(glass)
                 )
                 if (showMusicGlow) MusicReactiveGlow(accent, song?.id)
 
@@ -106,20 +105,3 @@ fun NowPlayingScreen(
     }
 }
 
-/** Palette-based depth without decoding or blurring a second full-screen cover. */
-private fun Modifier.playerBackdrop(background: Color, accent: Color): Modifier = drawWithCache {
-    val night = Color(0xFF0D0C12)
-    val wash = Brush.verticalGradient(
-        listOf(lerp(night, background, 0.72f), night, Color.Black),
-        endY = size.height.coerceAtLeast(1f)
-    )
-    val glow = Brush.radialGradient(
-        listOf(accent.copy(alpha = 0.22f), Color.Transparent),
-        center = Offset(size.width * 0.80f, size.height * 0.19f),
-        radius = (size.maxDimension * 0.53f).coerceAtLeast(1f)
-    )
-    onDrawBehind {
-        drawRect(wash)
-        drawRect(glow)
-    }
-}

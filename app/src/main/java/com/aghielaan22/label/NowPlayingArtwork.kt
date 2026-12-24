@@ -1,5 +1,11 @@
 package com.aghielaan22.label
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -27,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -38,7 +45,11 @@ import kotlin.coroutines.coroutineContext
 enum class ArtworkStyle(val label: String, val description: String) {
     Cover("Cover", "Full album artwork"),
     Vinyl("Vinyl", "A spinning record with the cover as its label"),
-    Sleeve("Sleeve", "An album jacket with the record peeking out")
+    Sleeve("Sleeve", "An album jacket with the record peeking out"),
+    Vinyl2("Vinyl 2.0", "Matte vinyl with sheen reflection and tonearm arc"),
+    Sleeve3D("Sleeve 3D", "Tilted jacket with soft depth shadow"),
+    Echo("Echo", "Layered translucent cover echoes"),
+    Halo("Halo", "Soft album-colored aura ring")
 }
 
 @Composable
@@ -82,6 +93,113 @@ internal fun NowPlayingArtwork(
                         }
                 )
             }
+            ArtworkStyle.Vinyl2 -> {
+                VinylRecord(
+                    song, artworkPixels, accent,
+                    Modifier.fillMaxSize(0.94f),
+                    animate = animate && !AppSettings.batterySaver,
+                    playing = playing
+                )
+                Canvas(Modifier.fillMaxSize()) {
+                    val pivot = Offset(this.size.width * 0.86f, this.size.height * 0.14f)
+                    val tip = if (playing) {
+                        Offset(this.size.width * 0.66f, this.size.height * 0.56f)
+                    } else {
+                        Offset(this.size.width * 0.80f, this.size.height * 0.58f)
+                    }
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.22f),
+                        radius = this.size.minDimension * 0.045f,
+                        center = pivot
+                    )
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.58f),
+                        start = pivot,
+                        end = tip,
+                        strokeWidth = (this.size.minDimension * 0.014f).coerceAtLeast(1.5f),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            ArtworkStyle.Sleeve3D -> {
+                VinylRecord(
+                    song, artworkPixels, accent,
+                    Modifier.align(Alignment.CenterEnd).size(size * 0.80f),
+                    showAlbumLabel = false
+                )
+                val sleeveShape = RoundedCornerShape(if (preview) 5.dp else 16.dp)
+                AlbumArtwork(
+                    song, artworkPixels, sleeveShape,
+                    Modifier.align(Alignment.CenterStart)
+                        .size(size * 0.74f)
+                        .graphicsLayer {
+                            rotationY = -10f
+                            rotationX = 2.5f
+                            cameraDistance = 12f * density
+                            shadowElevation = if (preview) 0f else 18.dp.toPx()
+                            shape = sleeveShape
+                            clip = true
+                        }
+                )
+            }
+            ArtworkStyle.Echo -> {
+                val echoShape = RoundedCornerShape(if (preview) 6.dp else 20.dp)
+                Box(Modifier.fillMaxSize(0.96f).graphicsLayer { alpha = 0.22f }) {
+                    AlbumArtwork(song, artworkPixels, echoShape, Modifier.fillMaxSize())
+                }
+                Box(Modifier.fillMaxSize(0.88f).graphicsLayer { alpha = 0.42f }) {
+                    AlbumArtwork(song, artworkPixels, echoShape, Modifier.fillMaxSize())
+                }
+                AlbumArtwork(
+                    song, artworkPixels, echoShape,
+                    Modifier.fillMaxSize(0.79f).graphicsLayer {
+                        shadowElevation = if (preview) 0f else 14.dp.toPx()
+                        shape = echoShape
+                        clip = true
+                    }
+                )
+            }
+            ArtworkStyle.Halo -> {
+                val pulse = if (animate && playing && !AppSettings.batterySaver && !preview) {
+                    val transition = rememberInfiniteTransition(label = "haloPulse")
+                    val v by transition.animateFloat(
+                        initialValue = 0.88f,
+                        targetValue = 1.0f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(2400, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "haloScale"
+                    )
+                    v
+                } else 0.94f
+                Canvas(Modifier.fillMaxSize()) {
+                    val r = (this.size.minDimension / 2f) * pulse
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.08f), Color.Transparent),
+                            center = center,
+                            radius = r
+                        ),
+                        radius = r,
+                        center = center
+                    )
+                    drawCircle(
+                        color = accent.copy(alpha = 0.32f),
+                        radius = r * 0.92f,
+                        style = Stroke(width = (this.size.minDimension * 0.01f).coerceAtLeast(1.5f))
+                    )
+                }
+                val haloShape = RoundedCornerShape(if (preview) 6.dp else 22.dp)
+                AlbumArtwork(
+                    song, artworkPixels, haloShape,
+                    Modifier.fillMaxSize(0.78f).graphicsLayer {
+                        shadowElevation = if (preview) 0f else 16.dp.toPx()
+                        shape = haloShape
+                        clip = true
+                    }
+                )
+            }
         }
     }
 }
@@ -102,6 +220,9 @@ private fun AlbumArtwork(song: Song?, pixels: Int, shape: Shape, modifier: Modif
         Artwork(
             url = song?.artworkUrl(pixels),
             fallbackUrl = song?.thumbnailUrl,
+            fallbackKey = song?.id,
+            fallbackTitle = song?.title,
+            fallbackArtist = song?.artist,
             shape = shape,
             modifier = Modifier.fillMaxSize(),
             blurBackdrop = true

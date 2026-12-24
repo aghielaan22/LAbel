@@ -2,6 +2,9 @@ package com.aghielaan22.label
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,9 +56,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import kotlinx.coroutines.CancellationException
@@ -99,6 +107,15 @@ fun NowPlayingContent(
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Subtle Apple Music-style drag handle pill
+        Box(
+            modifier = Modifier
+                .padding(bottom = 10.dp)
+                .width(38.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f))
+        )
         PlaybackRecoveryNotice()
         Box(Modifier.fillMaxWidth()) {
             IconButton(
@@ -195,7 +212,10 @@ fun NowPlayingContent(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = song?.title ?: "",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp
+                        ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -209,13 +229,25 @@ fun NowPlayingContent(
                 }
                 song?.let { current ->
                     val liked = LibraryRepository.isLiked(current)
+                    val likeScale by animateFloatAsState(
+                        targetValue = if (liked) 1.12f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "likePop"
+                    )
                     IconButton(onClick = { LibraryRepository.toggleLike(current) }) {
                         Icon(
                             imageVector = if (liked) Icons.Default.Favorite
                             else Icons.Default.FavoriteBorder,
                             contentDescription = if (liked) "Unlike" else "Like",
                             tint = if (liked) MaterialTheme.colorScheme.primary
-                            else LocalContentColor.current
+                            else LocalContentColor.current,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = likeScale
+                                scaleY = likeScale
+                            }
                         )
                     }
                 }
@@ -255,7 +287,14 @@ private fun PlayerTransport() {
         Surface(
             onClick = PlayerController::togglePlayPause,
             enabled = enabled,
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier
+                .size(66.dp)
+                .shadow(
+                    elevation = if (enabled) 16.dp else 0.dp,
+                    shape = CircleShape,
+                    ambientColor = scheme.primary.copy(alpha = 0.55f),
+                    spotColor = scheme.primary.copy(alpha = 0.65f)
+                ),
             shape = CircleShape,
             color = if (enabled) scheme.primary else scheme.surfaceContainerHigh,
             contentColor = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant
