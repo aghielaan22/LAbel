@@ -7,6 +7,26 @@ const codePattern = /^[A-HJ-KM-NP-Z2-9]{6}$/;
 const day = 24 * 60 * 60 * 1000;
 const stickers = new Set(["love", "fire", "dance", "cry", "star", "headphones"]);
 const maxHistory = 80;
+const petIdPattern = /^[A-Z_]{1,24}$/;
+
+function sanitizePet(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const species = typeof raw.species === "string" ? raw.species.trim().toUpperCase() : "";
+  if (!petIdPattern.test(species)) return null;
+  const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 20) : "";
+  const cleanField = (val, fallback) => {
+    const v = typeof val === "string" ? val.trim().toUpperCase() : "";
+    return petIdPattern.test(v) ? v : fallback;
+  };
+  return {
+    name: name || "Pet",
+    species,
+    stage: cleanField(raw.stage, "HATCHLING"),
+    colorMode: cleanField(raw.colorMode, "NATURAL"),
+    accessory: cleanField(raw.accessory, "NONE"),
+    mood: cleanField(raw.mood, "OKAY")
+  };
+}
 
 export default {
   async fetch(request, env) {
@@ -107,7 +127,9 @@ export class StudioRoom {
       name: (url.searchParams.get("name") ?? "").trim().slice(0, 24) || "Guest",
       host,
       account: privateSession ? account : null,
-      lastChatAt: 0
+      lastChatAt: 0,
+      lastWaveAt: 0,
+      pet: null
     };
     this.state.acceptWebSocket(socket);
     socket.serializeAttachment(profile);
@@ -127,7 +149,7 @@ export class StudioRoom {
       .filter(socket => socket.readyState === 1)
       .map(socket => socket.deserializeAttachment())
       .filter(Boolean)
-      .map(({id, name, host}) => ({id, name, host}));
+      .map(({id, name, host, pet}) => pet ? ({id, name, host, pet}) : ({id, name, host}));
   }
 
   send(socket, message) {
@@ -195,6 +217,37 @@ export class StudioRoom {
       case "chat_send":
         await this.addMessage(socket, member, data, now);
         break;
+      case "pet_update": {
+        const pet = sanitizePet(data.pet);
+        if (pet) {
+          socket.serializeAttachment({...member, pet});
+          this.broadcast({t: "members", list: this.members()});
+        }
+        break;
+      }
+      case "pet_wave": {
+        if (now - (member.lastWaveAt ?? 0) < 1500) break;
+        socket.serializeAttachment({...member, lastWaveAt: now});
+        const targetId = typeof data.targetId === "string" ? data.targetId : null;
+        const payload = {
+          t: "pet_wave",
+          fromId: member.id,
+          fromName: member.name,
+          petName: member.pet?.name ?? "Pet",
+          targetId
+        };
+        if (targetId) {
+          for (const peer of this.state.getWebSockets()) {
+            const pm = peer.deserializeAttachment();
+            if (pm && (pm.id === targetId || peer === socket)) {
+              if (peer !== socket) this.send(peer, payload);
+            }
+          }
+        } else {
+          this.broadcast(payload, socket);
+        }
+        break;
+      }
       case "end":
         if (member.host) {
           this.room = undefined;

@@ -27,7 +27,12 @@ import kotlin.math.abs
 
 enum class StudioStatus { Idle, Connecting, Connected, Reconnecting }
 
-data class StudioMember(val id: String, val name: String, val host: Boolean)
+data class StudioMember(
+    val id: String,
+    val name: String,
+    val host: Boolean,
+    val pet: com.aghielaan22.label.pet.StudioPetBadge? = null
+)
 
 private data class HostState(
     val index: Int,
@@ -489,6 +494,7 @@ object StudioController {
                     myMemberId = msg.optString("you")
                     members = parseMembers(msg.optJSONArray("members"))
                     hostAway = false
+                    sendPetPresence()
                     if (isHost) sendState(forceFull = true)
                 }
                 "members" -> members = parseMembers(msg.optJSONArray("list"))
@@ -511,6 +517,12 @@ object StudioController {
                 "need_state" -> if (isHost) sendState(forceFull = true)
                 "suggest" -> if (isHost) handleSuggestion(msg)
                 "state", "beat" -> if (isGuest) handleHostState(msg)
+                "pet_wave" -> {
+                    val fromName = msg.optString("fromName", "Friend")
+                    val petName = msg.optString("petName", "Pet")
+                    showNotice("$fromName's $petName waved at yours!")
+                    com.aghielaan22.label.pet.ListenPetStore.recordFriendWave(fromName, petName)
+                }
             }
         } catch (e: Exception) {
             // Ignore a message we can't understand
@@ -521,7 +533,12 @@ object StudioController {
         if (array == null) return emptyList()
         return (0 until array.length()).map { i ->
             val o = array.getJSONObject(i)
-            StudioMember(o.getString("id"), o.optString("name", "Guest"), o.optBoolean("host"))
+            StudioMember(
+                id = o.getString("id"),
+                name = o.optString("name", "Guest"),
+                host = o.optBoolean("host"),
+                pet = com.aghielaan22.label.pet.StudioPetSync.fromJson(o.optJSONObject("pet"))
+            )
         }.sortedByDescending { it.host }
     }
 
@@ -654,6 +671,25 @@ object StudioController {
         if (!state.playing || state.serverTime <= 0L) return state.position
         val elapsed = (System.currentTimeMillis() + clockOffset - state.serverTime).coerceIn(0L, 10_000L)
         return state.position + elapsed
+    }
+
+    fun sendPetPresence() {
+        val ws = socket ?: return
+        val badge = com.aghielaan22.label.pet.StudioPetSync.currentBadge()
+        val msg = JSONObject().apply {
+            put("t", "pet_update")
+            put("pet", com.aghielaan22.label.pet.StudioPetSync.toJson(badge))
+        }
+        ws.send(msg.toString())
+    }
+
+    fun sendPetWave(targetMemberId: String? = null) {
+        val ws = socket ?: return
+        val msg = JSONObject().apply {
+            put("t", "pet_wave")
+            if (targetMemberId != null) put("targetId", targetMemberId)
+        }
+        ws.send(msg.toString())
     }
 
     private fun isYouTube(url: String): Boolean =

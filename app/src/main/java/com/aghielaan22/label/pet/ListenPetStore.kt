@@ -68,8 +68,17 @@ object ListenPetStore {
         }
     }
 
-    fun recordListen(song: Song, @Suppress("UNUSED_PARAMETER") listenedMs: Long) {
-        val res = ListenPetEngine.recordListen(state, song.artist, todayKey())
+    fun recordListen(
+        song: Song,
+        @Suppress("UNUSED_PARAMETER") listenedMs: Long,
+        inStudio: Boolean = false
+    ) {
+        val res = ListenPetEngine.recordListen(state, song.artist, todayKey(), inStudio = inStudio)
+        commit(res)
+    }
+
+    fun recordFriendWave(fromName: String, petName: String) {
+        val res = ListenPetEngine.recordFriendWave(state, fromName, petName, todayKey())
         commit(res)
     }
 
@@ -115,6 +124,7 @@ object ListenPetStore {
         val res = ListenPetEngine.equipItem(state, itemId)
         if (res.state != state) {
             commit(res)
+            syncStudioIfActive()
         }
         return res
     }
@@ -123,6 +133,7 @@ object ListenPetStore {
         val next = ListenPetEngine.selectSpecies(state, species, markOnboarded)
         state = next
         persist(next)
+        syncStudioIfActive()
     }
 
     fun renamePet(name: String) {
@@ -130,6 +141,7 @@ object ListenPetStore {
         if (next != state) {
             state = next
             persist(next)
+            syncStudioIfActive()
         }
     }
 
@@ -165,6 +177,12 @@ object ListenPetStore {
     private fun emitBanner(message: String) {
         lastBannerMessage = message
         bannerVersion += 1
+    }
+
+    private fun syncStudioIfActive() {
+        if (com.aghielaan22.label.StudioController.active) {
+            com.aghielaan22.label.StudioController.sendPetPresence()
+        }
     }
 
     private fun persist(snapshot: PetState) {

@@ -51,7 +51,7 @@ object ListenTracker {
                 if (listenedMs >= threshold) {
                     counted = true
                     StatsRepository.recordPlay(current)
-                    com.aghielaan22.label.pet.ListenPetStore.recordListen(current, listenedMs)
+                    com.aghielaan22.label.pet.ListenPetStore.recordListen(current, listenedMs, inStudio = StudioController.active)
                     ListenBrainz.submitListen(current, startedAtSeconds)
                     LastFm.scrobble(current, startedAtSeconds)
                 }

@@ -22,6 +22,10 @@ object ListenPetEngine {
     private const val LISTEN_BASE_COINS = 12
     private const val DISCOVERY_BONUS_XP = 8
     private const val DISCOVERY_BONUS_COINS = 6
+    private const val STUDIO_BONUS_XP = 10
+    private const val STUDIO_BONUS_COINS = 8
+    private const val WAVE_XP = 4
+    private const val WAVE_COINS = 2
     private const val LIKE_XP = 6
     private const val LIKE_COINS = 4
     private const val MINUTE_BLOCK_XP = 6
@@ -113,7 +117,8 @@ object ListenPetEngine {
     fun recordListen(
         state: PetState,
         artist: String,
-        todayKey: String
+        todayKey: String,
+        inStudio: Boolean = false
     ): PetEventResult {
         val current = ensureToday(state, todayKey)
         val cleanArtist = artist.trim().lowercase()
@@ -128,8 +133,12 @@ object ListenPetEngine {
         val nextBestStreak = maxOf(current.bestStreak, updatedStreak)
         val streakBonusCoins = (updatedStreak.coerceAtMost(7) - 1) * 2
 
-        val xpGain = LISTEN_BASE_XP + if (isDiscovery) DISCOVERY_BONUS_XP else 0
-        val coinGain = LISTEN_BASE_COINS + streakBonusCoins + if (isDiscovery) DISCOVERY_BONUS_COINS else 0
+        val xpGain = LISTEN_BASE_XP +
+            (if (isDiscovery) DISCOVERY_BONUS_XP else 0) +
+            (if (inStudio) STUDIO_BONUS_XP else 0)
+        val coinGain = LISTEN_BASE_COINS + streakBonusCoins +
+            (if (isDiscovery) DISCOVERY_BONUS_COINS else 0) +
+            (if (inStudio) STUDIO_BONUS_COINS else 0)
 
         val totalListens = current.totalListens + 1
         val dailyListens = current.dailyListens + 1
@@ -152,10 +161,11 @@ object ListenPetEngine {
             history = nextHistory
         )
 
-        val message = if (isDiscovery) {
-            "New artist vibe! +$coinGain coins, +$xpGain XP"
-        } else {
-            "Track counted! +$coinGain coins, +$xpGain XP"
+        val message = when {
+            inStudio && isDiscovery -> "Studio discovery! +$coinGain coins, +$xpGain XP"
+            inStudio -> "Studio jam bonus! +$coinGain coins, +$xpGain XP"
+            isDiscovery -> "New artist vibe! +$coinGain coins, +$xpGain XP"
+            else -> "Track counted! +$coinGain coins, +$xpGain XP"
         }
         return applyRewards(withStats, xpGain, coinGain, message)
     }
@@ -312,6 +322,22 @@ object ListenPetEngine {
     fun renamePet(state: PetState, name: String): PetState {
         val trimmed = name.trim().take(20)
         return if (trimmed.isEmpty()) state else state.copy(name = trimmed)
+    }
+
+    fun recordFriendWave(
+        state: PetState,
+        fromName: String,
+        petName: String,
+        todayKey: String
+    ): PetEventResult {
+        val current = ensureToday(state, todayKey)
+        val updated = current.copy(moodScore = (current.moodScore + 3).coerceAtMost(100))
+        return applyRewards(
+            updated,
+            xpGain = WAVE_XP,
+            coinGain = WAVE_COINS,
+            message = "$fromName's $petName waved! +$WAVE_COINS coins"
+        )
     }
 
     fun updateSettings(state: PetState, settings: PetSettings): PetState =

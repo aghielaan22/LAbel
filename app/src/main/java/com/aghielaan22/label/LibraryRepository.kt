@@ -40,7 +40,12 @@ object LibraryRepository {
 
     fun toggleLike(song: Song) {
         val index = likedSongs.indexOfFirst { it.id == song.id }
-        if (index >= 0) likedSongs.removeAt(index) else likedSongs.add(0, song)
+        if (index >= 0) {
+            likedSongs.removeAt(index)
+        } else {
+            likedSongs.add(0, song)
+            com.aghielaan22.label.pet.ListenPetStore.recordLike()
+        }
         save()
     }
 

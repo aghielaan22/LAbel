@@ -121,6 +121,23 @@ class ListenPetEngineTest {
     }
 
     @Test
+    fun studioCoListeningAwardsBonusCoinsAndXp() {
+        val solo = ListenPetEngine.recordListen(PetState(), "Tatsuro", "2026-12-20", inStudio = false)
+        val studio = ListenPetEngine.recordListen(PetState(), "Tatsuro", "2026-12-20", inStudio = true)
+        assertTrue(studio.coinsEarned > solo.coinsEarned)
+        assertTrue(studio.xpEarned > solo.xpEarned)
+    }
+
+    @Test
+    fun friendWaveBoostsMoodCoinsAndXp() {
+        val start = ListenPetEngine.ensureToday(PetState(moodScore = 50, coins = 10, xp = 0), "2026-12-20")
+        val res = ListenPetEngine.recordFriendWave(start, "Sam", "Mochi", "2026-12-20")
+        assertTrue(res.state.moodScore > start.moodScore)
+        assertTrue(res.coinsEarned > 0)
+        assertTrue(res.xpEarned > 0)
+    }
+
+    @Test
     fun allSpeciesAndMoodsProduceValid24x24LayeredSprites() {
         val validChars = setOf('.', 'B', 'D', 'L', 'S', 'E', 'P', 'T', 'W')
         for (species in PetSpecies.entries) {

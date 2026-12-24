@@ -69,6 +69,8 @@ import com.aghielaan22.label.MusicGlowFeed
 import com.aghielaan22.label.PlayerController
 import com.aghielaan22.label.SettingsGroup
 import com.aghielaan22.label.SleepTimer
+import com.aghielaan22.label.StudioController
+import com.aghielaan22.label.StudioMember
 import com.aghielaan22.label.SwitchRow
 import com.aghielaan22.label.glassPanel
 import java.time.LocalDate
@@ -347,6 +349,19 @@ fun PetScreen(isVisible: Boolean = true) {
                             .clip(RoundedCornerShape(4.dp))
                     )
                 }
+            }
+        }
+
+        // Studio Jam Crew (Phase 2 — visible only when in an active Studio room)
+        if (StudioController.active) {
+            val friends = StudioController.members.filter { it.id != StudioController.myMemberId }
+            item {
+                StudioJamCrewCard(
+                    friends = friends,
+                    onWave = { member ->
+                        StudioController.sendPetWave(member.id)
+                    }
+                )
             }
         }
 
@@ -951,4 +966,103 @@ private fun SpeciesOnboardingDialog(
             }
         }
     )
+}
+
+@Composable
+private fun StudioJamCrewCard(
+    friends: List<StudioMember>,
+    onWave: (StudioMember) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassPanel(RoundedCornerShape(24.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Studio Jam Crew",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Co-listening +Bonus",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (friends.isEmpty()) {
+            Text(
+                text = "Invite a friend to your Studio to see their companion jam alongside yours.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                friends.forEach { member ->
+                    val badge = member.pet
+                    Column(
+                        modifier = Modifier
+                            .width(104.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (badge != null) {
+                            ListenPetCanvas(
+                                species = badge.species,
+                                mood = badge.mood,
+                                stage = badge.stage,
+                                colorMode = badge.colorMode,
+                                accessory = badge.accessory,
+                                scene = PetScene.DEFAULT,
+                                albumAccent = null,
+                                beatLevel = 0f,
+                                animate = false,
+                                isPlaying = false,
+                                modifier = Modifier.size(64.dp)
+                            )
+                            Text(
+                                text = badge.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.MusicNote, contentDescription = null)
+                            }
+                        }
+                        Text(
+                            text = member.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        OutlinedButton(
+                            onClick = { onWave(member) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text("Wave", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
